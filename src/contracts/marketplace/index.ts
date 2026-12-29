@@ -266,31 +266,6 @@ export class Marketplace extends Contract {
   };
 
   /**
-   * Changes the treasury that receives protocol fees from future purchases.
-   *
-   * # Arguments
-   *
-   * * `e` - Contract execution environment.
-   * * `treasury` - New protocol fee recipient.
-   * * `operator` - RBAC administrator authorizing the update.
-   *
-   * # Errors
-   *
-   * * Fails with `MarketplaceError::ConfigNotFound` when configuration is
-   * unavailable.
-   * * Propagates authorization and role errors from the RBAC contract.
-   */
-  readonly setTreasury: MarketplaceMethod<"set_treasury"> = {
-    read: (methodArgs) =>
-      this.read({ method: ContractMethods.SetTreasury, methodArgs }),
-    invoke: (args) =>
-      this.invoke({
-        ...args,
-        method: ContractMethods.SetTreasury,
-      }),
-  };
-
-  /**
    * Purchases a listing using a fixed fee credit and bounded VNTY input.
    *
    * # Arguments
@@ -370,8 +345,8 @@ export class Marketplace extends Contract {
    * * `contract_address` - Vanity contract address identifying the sale.
    * * `expected_price` - Price the buyer expects, protecting against stale
    * transaction data.
-   * * `fee_shares` - VNTY shares burned toward the protocol-fee portion of the
-   * price.
+   * * `payment` - Expected protocol fee, fixed VNTY and fee-asset caps, and
+   * exclusive deadline.
    *
    * # Errors
    *
@@ -387,15 +362,47 @@ export class Marketplace extends Contract {
    * * Fails with `MarketplaceError::SellerIndexNotFound` or
    * `MarketplaceError::SellerIndexCorrupted` when index storage is
    * inconsistent.
-   * * Fails with `MarketplaceError::ArithmeticOverflow` when fee c
+   * * Fails with `MarketplaceError::ArithmeticOverflow`
    */
-  readonly buyWithShares: MarketplaceMethod<"buy_with_shares"> = {
+  readonly buyWithBudget: MarketplaceMethod<"buy_with_budget"> = {
     read: (methodArgs) =>
-      this.read({ method: ContractMethods.BuyWithShares, methodArgs }),
+      this.read({ method: ContractMethods.BuyWithBudget, methodArgs }),
     invoke: (args) =>
       this.invoke({
         ...args,
-        method: ContractMethods.BuyWithShares,
+        method: ContractMethods.BuyWithBudget,
+      }),
+  };
+
+  /**
+   * Buys an NFT with VNTY and cash caps covering both fees and seller
+   * proceeds.
+   *
+   * # Arguments
+   * * `e` - Contract execution environment.
+   * * `buyer` - Authorized payer receiving the NFT and fee cashback.
+   * * `contract_address` - Listed plate address.
+   * * `expected_price` - Complete listing price accepted by the buyer.
+   * * `payment` - Whole-purchase caps, expected fee, redemption value floor
+   * and deadline.
+   *
+   * # Returns
+   * No value. Emits sale completion; Treasury emits detailed settlement
+   * accounting.
+   *
+   * # Errors
+   * Rejects stale prices/fees, missing buyer authorization, invalid escrow,
+   * self-purchase,
+   * unconfigured Treasury authority, insufficient caps/liquidity or failed
+   * asset movement.
+   */
+  readonly buyWithPayment: MarketplaceMethod<"buy_with_payment"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.BuyWithPayment, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.BuyWithPayment,
       }),
   };
 
@@ -412,9 +419,6 @@ export class Marketplace extends Contract {
    *
    * * Fails with `MarketplaceError::ConfigNotFound` when configuration is
    * unavailable.
-   * * Fails with `MarketplaceError::InvalidTreasury` when the treasury is not
-   * a Wasm
-   * contract configured for the marketplace settlement asset.
    * * Fails with `MarketplaceError::InvalidProtocolFee` when the fee exceeds
    * the maximum.
    * * Propagates authorization and role errors from the RBAC contract.
@@ -490,6 +494,92 @@ export class Marketplace extends Contract {
       this.invoke({
         ...args,
         method: ContractMethods.GetSellerSaleCount,
+      }),
+  };
+
+  /**
+   * Reads the instance storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * # Returns
+   * The stored policy, in ledgers.
+   * # Errors
+   * ConfigNotFound if this policy has not been initialized.
+   */
+  readonly getInstanceTtlConfig: MarketplaceMethod<"get_instance_ttl_config"> =
+    {
+      read: (methodArgs) =>
+        this.read({ method: ContractMethods.GetInstanceTtlConfig, methodArgs }),
+      invoke: (args) =>
+        this.invoke({
+          ...args,
+          method: ContractMethods.GetInstanceTtlConfig,
+        }),
+    };
+
+  /**
+   * Stores the instance storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * * `config` - Target and minimum/maximum additions, in ledgers.
+   * * `operator` - Current configuration authority authorizing this
+   * invocation.
+   * # Errors
+   * InvalidConfig for reversed bounds; existing authority and authorization
+   * errors propagate.
+   */
+  readonly setInstanceTtlConfig: MarketplaceMethod<"set_instance_ttl_config"> =
+    {
+      read: (methodArgs) =>
+        this.read({ method: ContractMethods.SetInstanceTtlConfig, methodArgs }),
+      invoke: (args) =>
+        this.invoke({
+          ...args,
+          method: ContractMethods.SetInstanceTtlConfig,
+        }),
+    };
+
+  /**
+   * Reads the persistent storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * # Returns
+   * The stored policy, in ledgers.
+   * # Errors
+   * ConfigNotFound if this policy has not been initialized.
+   */
+  readonly getPersistentTtlConfig: MarketplaceMethod<
+    "get_persistent_ttl_config"
+  > = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.GetPersistentTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.GetPersistentTtlConfig,
+      }),
+  };
+
+  /**
+   * Stores the persistent storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * * `config` - Target and minimum/maximum additions, in ledgers.
+   * * `operator` - Current configuration authority authorizing this
+   * invocation.
+   * # Errors
+   * InvalidConfig for reversed bounds; existing authority and authorization
+   * errors propagate.
+   */
+  readonly setPersistentTtlConfig: MarketplaceMethod<
+    "set_persistent_ttl_config"
+  > = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.SetPersistentTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.SetPersistentTtlConfig,
       }),
   };
 

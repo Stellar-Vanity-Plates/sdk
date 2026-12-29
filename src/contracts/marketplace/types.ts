@@ -229,29 +229,6 @@ export type GetListingInput = {
 export type GetListingOutput = SorobanType.Option<Listing>;
 
 /**
- * Changes the treasury that receives protocol fees from future purchases.
- *
- * # Arguments
- *
- * * `e` - Contract execution environment.
- * * `treasury` - New protocol fee recipient.
- * * `operator` - RBAC administrator authorizing the update.
- *
- * # Errors
- *
- * * Fails with `MarketplaceError::ConfigNotFound` when configuration is
- * unavailable.
- * * Propagates authorization and role errors from the RBAC contract.
- */
-export type SetTreasuryInput = {
-  treasury: SorobanType.Input.Address;
-  operator: SorobanType.Input.Address;
-};
-
-/** Decoded return value of set_treasury. */
-export type SetTreasuryOutput = null;
-
-/**
  * Initializes a marketplace for one NFT collection and settlement asset.
  *
  * # Arguments
@@ -260,6 +237,10 @@ export type SetTreasuryOutput = null;
  * * `config` - RBAC, NFT, settlement asset, treasury, and protocol fee
  * configuration.
  * * `operator` - RBAC administrator authorizing construction.
+ * * `instance_ttl_config` - Initial instance/code policy, supplied by the
+ * caller in ledgers.
+ * * `persistent_ttl_config` - Initial persistent-entry policy, supplied by
+ * the caller in ledgers.
  *
  * # Errors
  *
@@ -275,10 +256,13 @@ export type SetTreasuryOutput = null;
  * contract
  * governed by the configured RBAC contract.
  * * Propagates authorization and role errors from the RBAC contract.
+ * TTL configuration fails with
  */
 export type ConstructorInput = {
   config: MarketplaceConfigArgs;
   operator: SorobanType.Input.Address;
+  instance_ttl_config: TtlConfigArgs;
+  persistent_ttl_config: TtlConfigArgs;
 };
 
 /**
@@ -360,8 +344,8 @@ export type PlaceForSaleOutput = null;
  * * `contract_address` - Vanity contract address identifying the sale.
  * * `expected_price` - Price the buyer expects, protecting against stale
  * transaction data.
- * * `fee_shares` - VNTY shares burned toward the protocol-fee portion of the
- * price.
+ * * `payment` - Expected protocol fee, fixed VNTY and fee-asset caps, and
+ * exclusive deadline.
  *
  * # Errors
  *
@@ -377,17 +361,49 @@ export type PlaceForSaleOutput = null;
  * * Fails with `MarketplaceError::SellerIndexNotFound` or
  * `MarketplaceError::SellerIndexCorrupted` when index storage is
  * inconsistent.
- * * Fails with `MarketplaceError::ArithmeticOverflow` when fee c
+ * * Fails with `MarketplaceError::ArithmeticOverflow`
  */
-export type BuyWithSharesInput = {
+export type BuyWithBudgetInput = {
   buyer: SorobanType.Input.Address;
   contract_address: SorobanType.Input.Address;
   expected_price: SorobanType.Input.I128;
-  fee_shares: SorobanType.Input.I128;
+  payment: VntyPaymentBudgetArgs;
 };
 
-/** Decoded return value of buy_with_shares. */
-export type BuyWithSharesOutput = null;
+/** Decoded return value of buy_with_budget. */
+export type BuyWithBudgetOutput = null;
+
+/**
+ * Buys an NFT with VNTY and cash caps covering both fees and seller
+ * proceeds.
+ *
+ * # Arguments
+ * * `e` - Contract execution environment.
+ * * `buyer` - Authorized payer receiving the NFT and fee cashback.
+ * * `contract_address` - Listed plate address.
+ * * `expected_price` - Complete listing price accepted by the buyer.
+ * * `payment` - Whole-purchase caps, expected fee, redemption value floor
+ * and deadline.
+ *
+ * # Returns
+ * No value. Emits sale completion; Treasury emits detailed settlement
+ * accounting.
+ *
+ * # Errors
+ * Rejects stale prices/fees, missing buyer authorization, invalid escrow,
+ * self-purchase,
+ * unconfigured Treasury authority, insufficient caps/liquidity or failed
+ * asset movement.
+ */
+export type BuyWithPaymentInput = {
+  buyer: SorobanType.Input.Address;
+  contract_address: SorobanType.Input.Address;
+  expected_price: SorobanType.Input.I128;
+  payment: VntyPurchaseBudgetArgs;
+};
+
+/** Decoded return value of buy_with_payment. */
+export type BuyWithPaymentOutput = null;
 
 /**
  * Changes the fee snapshotted into subsequently opened sales.
@@ -402,9 +418,6 @@ export type BuyWithSharesOutput = null;
  *
  * * Fails with `MarketplaceError::ConfigNotFound` when configuration is
  * unavailable.
- * * Fails with `MarketplaceError::InvalidTreasury` when the treasury is not
- * a Wasm
- * contract configured for the marketplace settlement asset.
  * * Fails with `MarketplaceError::InvalidProtocolFee` when the fee exceeds
  * the maximum.
  * * Propagates authorization and role errors from the RBAC contract.
@@ -480,6 +493,72 @@ export type GetSellerSaleCountInput = {
 /** Decoded return value of get_seller_sale_count. */
 export type GetSellerSaleCountOutput = SorobanType.U32;
 
+/**
+ * Reads the instance storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * # Returns
+ * The stored policy, in ledgers.
+ * # Errors
+ * ConfigNotFound if this policy has not been initialized.
+ */
+export type GetInstanceTtlConfigInput = Record<string, never>;
+
+/** Decoded return value of get_instance_ttl_config. */
+export type GetInstanceTtlConfigOutput = TtlConfig;
+
+/**
+ * Stores the instance storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * * `config` - Target and minimum/maximum additions, in ledgers.
+ * * `operator` - Current configuration authority authorizing this
+ * invocation.
+ * # Errors
+ * InvalidConfig for reversed bounds; existing authority and authorization
+ * errors propagate.
+ */
+export type SetInstanceTtlConfigInput = {
+  config: TtlConfigArgs;
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of set_instance_ttl_config. */
+export type SetInstanceTtlConfigOutput = null;
+
+/**
+ * Reads the persistent storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * # Returns
+ * The stored policy, in ledgers.
+ * # Errors
+ * ConfigNotFound if this policy has not been initialized.
+ */
+export type GetPersistentTtlConfigInput = Record<string, never>;
+
+/** Decoded return value of get_persistent_ttl_config. */
+export type GetPersistentTtlConfigOutput = TtlConfig;
+
+/**
+ * Stores the persistent storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * * `config` - Target and minimum/maximum additions, in ledgers.
+ * * `operator` - Current configuration authority authorizing this
+ * invocation.
+ * # Errors
+ * InvalidConfig for reversed bounds; existing authority and authorization
+ * errors propagate.
+ */
+export type SetPersistentTtlConfigInput = {
+  config: TtlConfigArgs;
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of set_persistent_ttl_config. */
+export type SetPersistentTtlConfigOutput = null;
+
 /** Callable ABI methods available through read and invoke; excludes __constructor. */
 export type MarketplaceMethodMap = {
   buy: {
@@ -514,10 +593,6 @@ export type MarketplaceMethodMap = {
     input: GetListingInput;
     output: GetListingOutput;
   };
-  set_treasury: {
-    input: SetTreasuryInput;
-    output: SetTreasuryOutput;
-  };
   buy_with_limit: {
     input: BuyWithLimitInput;
     output: BuyWithLimitOutput;
@@ -526,9 +601,13 @@ export type MarketplaceMethodMap = {
     input: PlaceForSaleInput;
     output: PlaceForSaleOutput;
   };
-  buy_with_shares: {
-    input: BuyWithSharesInput;
-    output: BuyWithSharesOutput;
+  buy_with_budget: {
+    input: BuyWithBudgetInput;
+    output: BuyWithBudgetOutput;
+  };
+  buy_with_payment: {
+    input: BuyWithPaymentInput;
+    output: BuyWithPaymentOutput;
   };
   set_protocol_fee: {
     input: SetProtocolFeeInput;
@@ -541,6 +620,22 @@ export type MarketplaceMethodMap = {
   get_seller_sale_count: {
     input: GetSellerSaleCountInput;
     output: GetSellerSaleCountOutput;
+  };
+  get_instance_ttl_config: {
+    input: GetInstanceTtlConfigInput;
+    output: GetInstanceTtlConfigOutput;
+  };
+  set_instance_ttl_config: {
+    input: SetInstanceTtlConfigInput;
+    output: SetInstanceTtlConfigOutput;
+  };
+  get_persistent_ttl_config: {
+    input: GetPersistentTtlConfigInput;
+    output: GetPersistentTtlConfigOutput;
+  };
+  set_persistent_ttl_config: {
+    input: SetPersistentTtlConfigInput;
+    output: SetPersistentTtlConfigOutput;
   };
 };
 
@@ -662,6 +757,29 @@ export const MarketplaceConfig: SorobanType.Factory<MarketplaceConfig> =
     );
 
 /**
+ * Target remaining lifetime and per-call addition bounds, all measured in
+ * ledgers.
+ */
+export type TtlConfig = SorobanType.Custom<{
+  kind: "struct";
+  fields: {
+    max_extension: SorobanType.U32;
+    min_extension: SorobanType.U32;
+    target: SorobanType.U32;
+  };
+}>;
+
+/** Raw or validated values accepted by the TtlConfig factory. */
+export type TtlConfigArgs = SorobanType.Input.Custom<TtlConfig>;
+
+/** Validate, encode and decode TtlConfig using its contract declaration. */
+export const TtlConfig: SorobanType.Factory<TtlConfig> = SorobanType
+  .Custom.fromSpec<TtlConfig>(
+    () => MarketplaceSpec,
+    "TtlConfig",
+  );
+
+/**
  * Signed fee coverage intent. All amounts use their token's atomic units.
  */
 export type VntyPaymentLimit = SorobanType.Custom<{
@@ -671,7 +789,9 @@ export type VntyPaymentLimit = SorobanType.Custom<{
     deadline: SorobanType.U64;
     /** Expected complete protocol fee; prevents an unapproved cash increase. */
     fee_amount: SorobanType.I128;
-    /** Exact fee-asset credit purchased by burning VNTY. */
+    /**
+     * Exact fee-asset credit purchased with VNTY before reward redistribution.
+     */
     fee_credit: SorobanType.I128;
     /**
      * Maximum VNTY transferred temporarily, with unused shares refunded
@@ -690,6 +810,83 @@ export const VntyPaymentLimit: SorobanType.Factory<VntyPaymentLimit> =
     .Custom.fromSpec<VntyPaymentLimit>(
       () => MarketplaceSpec,
       "VntyPaymentLimit",
+    );
+
+/**
+ * Signed protocol-fee spending caps. Amounts use each token's atomic units.
+ *
+ * Both caps are transferred in full. VNTY is used first; unused shares and
+ * fee assets are refunded atomically. Seller proceeds and catalog premiums
+ * are separate payments and are not included in this budget.
+ */
+export type VntyPaymentBudget = SorobanType.Custom<{
+  kind: "struct";
+  fields: {
+    /** Exclusive execution deadline in Unix seconds. */
+    deadline: SorobanType.U64;
+    /** Expected complete protocol fee; rejects a fee change after signing. */
+    fee_amount: SorobanType.I128;
+    /** Maximum fee asset transferred temporarily, with unused cash refunded. */
+    max_fee_asset: SorobanType.I128;
+    /** Maximum VNTY transferred temporarily, with unused shares refunded. */
+    max_shares: SorobanType.I128;
+  };
+}>;
+
+/** Raw or validated values accepted by the VntyPaymentBudget factory. */
+export type VntyPaymentBudgetArgs = SorobanType.Input.Custom<VntyPaymentBudget>;
+
+/** Validate, encode and decode VntyPaymentBudget using its contract declaration. */
+export const VntyPaymentBudget: SorobanType.Factory<VntyPaymentBudget> =
+  SorobanType
+    .Custom.fromSpec<VntyPaymentBudget>(
+      () => MarketplaceSpec,
+      "VntyPaymentBudget",
+    );
+
+/**
+ * Signed spending and redemption limits for a complete marketplace purchase.
+ * Amounts use their token's atomic units. Both funding caps are transferred
+ * once.
+ */
+export type VntyPurchaseBudget = SorobanType.Custom<{
+  kind: "struct";
+  fields: {
+    /** Exclusive execution deadline in Unix seconds. */
+    deadline: SorobanType.U64;
+    /**
+     * Expected protocol fee within the listing price, verified by Marketplace.
+     */
+    fee_amount: SorobanType.I128;
+    /**
+     * Maximum settlement-asset funding for fees and seller proceeds together.
+     */
+    max_fee_asset: SorobanType.I128;
+    /**
+     * Maximum gross VNTY funding for fees and seller-payment redemption
+     * together.
+     */
+    max_shares: SorobanType.I128;
+    /**
+     * Minimum settlement value for `max_shares` redeemed; applied proportionally
+     * to the shares actually burned for redemption, with floor rounding.
+     * Fee-distribution shares are excluded from this redemption-price check.
+     */
+    min_redemption_value: SorobanType.I128;
+  };
+}>;
+
+/** Raw or validated values accepted by the VntyPurchaseBudget factory. */
+export type VntyPurchaseBudgetArgs = SorobanType.Input.Custom<
+  VntyPurchaseBudget
+>;
+
+/** Validate, encode and decode VntyPurchaseBudget using its contract declaration. */
+export const VntyPurchaseBudget: SorobanType.Factory<VntyPurchaseBudget> =
+  SorobanType
+    .Custom.fromSpec<VntyPurchaseBudget>(
+      () => MarketplaceSpec,
+      "VntyPurchaseBudget",
     );
 
 // -----------------------------------------------------------------------------
@@ -751,18 +948,6 @@ export type SaleCompletedTopics = {
   buyer: SorobanType.Input.Address;
 };
 
-/** Fields emitted by TreasuryChanged. */
-export type TreasuryChanged = {
-  operator: SorobanType.Address;
-  previous_treasury: SorobanType.Address;
-  new_treasury: SorobanType.Address;
-};
-
-/** Indexed fields accepted by the TreasuryChanged event filters. */
-export type TreasuryChangedTopics = {
-  operator: SorobanType.Input.Address;
-};
-
 /** Fields emitted by ProtocolFeeChanged. */
 export type ProtocolFeeChanged = {
   operator: SorobanType.Address;
@@ -811,10 +996,6 @@ export type MarketplaceEvents = ContractEventRegistry & {
   readonly SaleCompleted: ContractEventDefinition<
     SaleCompleted,
     SaleCompletedTopics
-  >;
-  readonly TreasuryChanged: ContractEventDefinition<
-    TreasuryChanged,
-    TreasuryChangedTopics
   >;
   readonly ProtocolFeeChanged: ContractEventDefinition<
     ProtocolFeeChanged,

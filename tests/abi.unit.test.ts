@@ -29,7 +29,7 @@ type Entry = {
   };
   udt_enum_v0?: { name: string; cases: { value: number }[] };
 };
-Deno.test("all 111 embedded callable methods encode representative values with the native ABI", () => {
+Deno.test("all 140 embedded callable methods encode representative values with the native ABI", () => {
   let count = 0;
   for (
     const spec of [
@@ -99,5 +99,80 @@ Deno.test("all 111 embedded callable methods encode representative values with t
       count++;
     }
   }
-  assertEquals(count, 111);
+  assertEquals(count, 140);
+});
+
+Deno.test("Marketplace omits Treasury replacement while retaining operational controls", () => {
+  const methods = MarketplaceSpec.funcs().map((fn) => String(fn.name));
+  assertEquals(methods.includes("set_treasury"), false);
+  for (const name of ["set_protocol_fee", "pause", "unpause", "upgrade"]) {
+    assertEquals(methods.includes(name), true, name);
+  }
+  const entries = JSON.parse(JSON.stringify(MarketplaceSpec.entries)) as {
+    event_v0?: { name: string };
+  }[];
+  assertEquals(
+    entries.some((entry) => entry.event_v0?.name === "TreasuryChanged"),
+    false,
+  );
+});
+
+Deno.test("NFT freezes Treasury identity and exposes its local pause controls", () => {
+  const methods = NftSpec.funcs().map((fn) => String(fn.name));
+  assertEquals(methods.includes("set_treasury"), false);
+  for (const name of ["pause", "unpause", "get_paused", "upgrade"]) {
+    assertEquals(methods.includes(name), true, name);
+  }
+  const entries = JSON.parse(JSON.stringify(NftSpec.entries)) as {
+    event_v0?: { name: string };
+  }[];
+  assertEquals(
+    entries.some((e) => e.event_v0?.name === "TreasuryChanged"),
+    false,
+  );
+});
+
+Deno.test("Treasury binds a non-optional Marketplace and separates its permission", () => {
+  const entries = JSON.parse(JSON.stringify(TreasurySpec.entries)) as (Entry & {
+    event_v0?: { name: string };
+  })[];
+  const functions = entries.flatMap((e) =>
+    e.function_v0 ? [e.function_v0] : []
+  );
+  assertEquals(
+    functions.some((fn) => fn.name === "migrate_defindex_vault"),
+    false,
+  );
+  const binding = functions.find((fn) => fn.name === "set_marketplace")!;
+  assertEquals(binding.inputs.map((f) => [f.name, f.type]), [
+    ["marketplace", "address"],
+    ["operator", "address"],
+  ]);
+  const permission = functions.find((fn) =>
+    fn.name === "set_marketplace_enabled"
+  )!;
+  assertEquals(permission.inputs.map((f) => [f.name, f.type]), [
+    ["enabled", "bool"],
+    ["operator", "address"],
+  ]);
+  assertEquals(
+    functions.some((fn) => fn.name === "get_marketplace_enabled"),
+    true,
+  );
+  assertEquals(
+    entries.some((e) => e.event_v0?.name === "VaultMigrated"),
+    false,
+  );
+  assertEquals(
+    entries.some((e) => e.udt_struct_v0?.name === "VaultMigrationReceipt"),
+    false,
+  );
+  assertEquals(
+    entries.some((e) => e.event_v0?.name === "MarketplaceChanged"),
+    false,
+  );
+  assertEquals(
+    entries.some((e) => e.event_v0?.name === "MarketplaceEnabledChanged"),
+    true,
+  );
 });

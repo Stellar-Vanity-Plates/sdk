@@ -43,6 +43,7 @@ export class Nft extends Contract {
    * Nothing on success.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    * Fails on missing required state, invalid input, or missing required
    * authorization.
    */
@@ -71,6 +72,7 @@ export class Nft extends Contract {
    * recipient.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    *
    * * Fails with `VanityPlateNftError::DeployerNotFound` when no deployer is
    * configured.
@@ -120,6 +122,28 @@ export class Nft extends Contract {
   };
 
   /**
+   * Pauses transfers, approvals, reservations, minting, burns, and
+   * metadata/configuration changes.
+   * Paid reservations retain their original expiry while paused.
+   *
+   * # Arguments
+   * * `e` - Contract execution environment.
+   * * `operator` - RBAC administrator authorizing the pause.
+   *
+   * # Errors
+   * Fails if already paused or if Admin authorization is missing.
+   */
+  readonly pause: NftMethod<"pause"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.Pause, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.Pause,
+      }),
+  };
+
+  /**
    * Returns the collection symbol.
    *
    * # Arguments
@@ -158,6 +182,7 @@ export class Nft extends Contract {
    * Nothing on success.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    * Fails on missing required state, invalid input, or missing required
    * authorization.
    */
@@ -207,6 +232,7 @@ export class Nft extends Contract {
    * * `suffix` - Claimed suffix that must match `contract_address`.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    *
    * * Fails when `recipient` does not authorize the invocation or cannot pay
    * the fee.
@@ -222,8 +248,7 @@ export class Nft extends Contract {
    * claimed.
    * * Fails with `VanityPlateNftError::AddressReserved` when an active
    * reservation exists.
-   * * Fails with `VanityPlateNftError::ReservationConfigNotFound` when config
-   * is
+   * * F
    */
   readonly reserve: NftMethod<"reserve"> = {
     read: (methodArgs) =>
@@ -232,6 +257,27 @@ export class Nft extends Contract {
       this.invoke({
         ...args,
         method: ContractMethods.Reserve,
+      }),
+  };
+
+  /**
+   * Resumes all NFT mutations; does not revive expired reservations or
+   * approvals.
+   *
+   * # Arguments
+   * * `e` - Contract execution environment.
+   * * `operator` - RBAC administrator authorizing recovery.
+   *
+   * # Errors
+   * Fails if not paused or if Admin authorization is missing.
+   */
+  readonly unpause: NftMethod<"unpause"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.Unpause, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.Unpause,
       }),
   };
 
@@ -325,6 +371,7 @@ export class Nft extends Contract {
    * Nothing on success.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    * Fails on missing required state, invalid input, or missing required
    * authorization.
    */
@@ -389,6 +436,29 @@ export class Nft extends Contract {
   };
 
   /**
+   * Returns whether all NFT mutations are paused, excluding recovery controls.
+   *
+   * # Arguments
+   * * `e` - Contract execution environment.
+   *
+   * # Returns
+   * True while mutation entrypoints are disabled. Reads still renew storage
+   * TTL.
+   *
+   * # Errors
+   * Propagates storage and TTL renewal errors.
+   */
+  readonly getPaused: NftMethod<"get_paused"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.GetPaused, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.GetPaused,
+      }),
+  };
+
+  /**
    * Reserves a vanity contract address for a recipient using a separate payer.
    *
    * # Arguments
@@ -400,6 +470,7 @@ export class Nft extends Contract {
    * * `suffix` - Claimed suffix that must match `contract_address`.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    *
    * * Fails when `payer` does not authorize the invocation or cannot pay the
    * fee.
@@ -413,9 +484,7 @@ export class Nft extends Contract {
    * address is occupied.
    * * Fails with `VanityPlateNftError::AddressAlreadyMinted` when already
    * claimed.
-   * * Fails with `VanityPlateNftError::AddressReserved` when an active
-   * reservation exists.
-   * * Fails with `
+   * * Fails with `VanityPlateNf
    */
   readonly reserveFor: NftMethod<"reserve_for"> = {
     read: (methodArgs) =>
@@ -512,6 +581,7 @@ export class Nft extends Contract {
    * * `operator` - RBAC administrator authorizing the update.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    *
    * * Fails with `VanityPlateNftError::RbacNotFound` when RBAC is unavailable.
    * * Propagates authorization and role errors from the RBAC contract.
@@ -524,37 +594,6 @@ export class Nft extends Contract {
       this.invoke({
         ...args,
         method: ContractMethods.SetBaseUri,
-      }),
-  };
-
-  /**
-   * Changes the treasury that processes reservation fees and cashback.
-   *
-   * # Arguments
-   *
-   * * `e` - Contract execution environment.
-   * * `treasury` - New Wasm-backed treasury contract.
-   * * `operator` - RBAC administrator authorizing the update.
-   *
-   * # Errors
-   *
-   * * Fails with `VanityPlateNftError::RbacNotFound` when RBAC is unavailable.
-   * * Fails with `VanityPlateNftError::ReservationConfigNotFound` when config
-   * is unavailable.
-   * * Fails with `VanityPlateNftError::InvalidTreasury` for a non-Wasm or
-   * incompatible
-   * replacement, existing treasury assets, shares, or redemptions, or a
-   * replacement that
-   * does not administer the shared reward asset.
-   * * Propagates authorization and role errors from the RBAC contract.
-   */
-  readonly setTreasury: NftMethod<"set_treasury"> = {
-    read: (methodArgs) =>
-      this.read({ method: ContractMethods.SetTreasury, methodArgs }),
-    invoke: (args) =>
-      this.invoke({
-        ...args,
-        method: ContractMethods.SetTreasury,
       }),
   };
 
@@ -573,6 +612,7 @@ export class Nft extends Contract {
    * Nothing on success.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    * Fails on missing required state, invalid input, or missing required
    * authorization.
    */
@@ -601,6 +641,7 @@ export class Nft extends Contract {
    * Nothing on success.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    * Fails on missing required state, invalid input, or missing required
    * authorization.
    */
@@ -655,6 +696,7 @@ export class Nft extends Contract {
    * * `operator` - RBAC administrator authorizing the supplied catalog price.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    *
    * * Fails when `recipient` or `operator` does not authorize.
    * * Fails for an invalid suffix, occupied or minted address, or active
@@ -712,6 +754,7 @@ export class Nft extends Contract {
    * deadline.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    * Propagates reservation validation, occupied-address, authorization, and
    * catalog errors.
    * Treasury rejects expired payments, changed fees, exceeded limits,
@@ -764,22 +807,22 @@ export class Nft extends Contract {
    * * `recipient` - Address paying the fee and receiving the NFT.
    * * `contract_address` - Predicted vanity contract address being reserved.
    * * `suffix` - Claimed suffix that must match `contract_address`.
-   * * `fee_shares` - Treasury reward shares to burn toward the fee.
+   * * `payment` - Signed VNTY and fee-asset caps, expected fee, and deadline.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    *
-   * * Fails with `VanityPlateNftError::InvalidSharePayment` for negative
-   * shares or shares
-   * supplied when the reservation fee is zero.
+   * * Treasury rejects invalid or expired budgets, changed fees, and
+   * insufficient caps.
    * * Propagates reservation validation and treasury share-payment errors.
    */
-  readonly reserveWithShares: NftMethod<"reserve_with_shares"> = {
+  readonly reserveWithBudget: NftMethod<"reserve_with_budget"> = {
     read: (methodArgs) =>
-      this.read({ method: ContractMethods.ReserveWithShares, methodArgs }),
+      this.read({ method: ContractMethods.ReserveWithBudget, methodArgs }),
     invoke: (args) =>
       this.invoke({
         ...args,
-        method: ContractMethods.ReserveWithShares,
+        method: ContractMethods.ReserveWithBudget,
       }),
   };
 
@@ -796,6 +839,7 @@ export class Nft extends Contract {
    * Nothing on success.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    * Fails on missing required state, invalid input, or missing required
    * authorization.
    */
@@ -819,6 +863,7 @@ export class Nft extends Contract {
    * * `operator` - RBAC administrator authorizing the update.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    *
    * * Fails with `VanityPlateNftError::RbacNotFound` when RBAC is unavailable.
    * * Fails with `VanityPlateNftError::ReservationConfigNotFound` when config
@@ -905,6 +950,7 @@ export class Nft extends Contract {
    * deadline.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    * Propagates reservation validation, occupied-address, authorization, and
    * catalog errors.
    * Treasury rejects expired payments, changed fees, exceeded limits,
@@ -922,6 +968,25 @@ export class Nft extends Contract {
   };
 
   /**
+   * Reads the instance storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * # Returns
+   * The stored policy, in ledgers.
+   * # Errors
+   * ConfigNotFound if this policy has not been initialized.
+   */
+  readonly getInstanceTtlConfig: NftMethod<"get_instance_ttl_config"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.GetInstanceTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.GetInstanceTtlConfig,
+      }),
+  };
+
+  /**
    * Reserves for another recipient while burning the payer's reward shares
    * toward the fee.
    *
@@ -932,22 +997,22 @@ export class Nft extends Contract {
    * * `recipient` - Address that will receive the NFT.
    * * `contract_address` - Predicted vanity contract address being reserved.
    * * `suffix` - Claimed suffix that must match `contract_address`.
-   * * `fee_shares` - Treasury reward shares to burn toward the fee.
+   * * `payment` - Signed VNTY and fee-asset caps, expected fee, and deadline.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    *
-   * * Fails with `VanityPlateNftError::InvalidSharePayment` for negative
-   * shares or shares
-   * supplied when the reservation fee is zero.
+   * * Treasury rejects invalid or expired budgets, changed fees, and
+   * insufficient caps.
    * * Propagates reservation validation and treasury share-payment errors.
    */
-  readonly reserveForWithShares: NftMethod<"reserve_for_with_shares"> = {
+  readonly reserveForWithBudget: NftMethod<"reserve_for_with_budget"> = {
     read: (methodArgs) =>
-      this.read({ method: ContractMethods.ReserveForWithShares, methodArgs }),
+      this.read({ method: ContractMethods.ReserveForWithBudget, methodArgs }),
     invoke: (args) =>
       this.invoke({
         ...args,
-        method: ContractMethods.ReserveForWithShares,
+        method: ContractMethods.ReserveForWithBudget,
       }),
   };
 
@@ -961,6 +1026,7 @@ export class Nft extends Contract {
    * * `operator` - RBAC administrator authorizing the change.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    *
    * Propagates authorization and role errors from the RBAC contract.
    */
@@ -975,6 +1041,27 @@ export class Nft extends Contract {
   };
 
   /**
+   * Stores the instance storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * * `config` - Target and minimum/maximum additions, in ledgers.
+   * * `operator` - Current configuration authority authorizing this
+   * invocation.
+   * # Errors
+   * InvalidConfig for reversed bounds; existing authority and authorization
+   * errors propagate.
+   */
+  readonly setInstanceTtlConfig: NftMethod<"set_instance_ttl_config"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.SetInstanceTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.SetInstanceTtlConfig,
+      }),
+  };
+
+  /**
    * Changes how many ledgers a reservation remains valid.
    *
    * # Arguments
@@ -985,6 +1072,7 @@ export class Nft extends Contract {
    * * `operator` - RBAC administrator authorizing the update.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    *
    * * Fails with `VanityPlateNftError::RbacNotFound` when RBAC is unavailable.
    * * Fails with `VanityPlateNftError::ReservationConfigNotFound` when config
@@ -1000,6 +1088,46 @@ export class Nft extends Contract {
       this.invoke({
         ...args,
         method: ContractMethods.SetReservationDuration,
+      }),
+  };
+
+  /**
+   * Reads the persistent storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * # Returns
+   * The stored policy, in ledgers.
+   * # Errors
+   * ConfigNotFound if this policy has not been initialized.
+   */
+  readonly getPersistentTtlConfig: NftMethod<"get_persistent_ttl_config"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.GetPersistentTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.GetPersistentTtlConfig,
+      }),
+  };
+
+  /**
+   * Stores the persistent storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * * `config` - Target and minimum/maximum additions, in ledgers.
+   * * `operator` - Current configuration authority authorizing this
+   * invocation.
+   * # Errors
+   * InvalidConfig for reversed bounds; existing authority and authorization
+   * errors propagate.
+   */
+  readonly setPersistentTtlConfig: NftMethod<"set_persistent_ttl_config"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.SetPersistentTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.SetPersistentTtlConfig,
       }),
   };
 
@@ -1020,6 +1148,7 @@ export class Nft extends Contract {
    * * `operator` - RBAC administrator coauthorizing the catalog price.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    * Propagates reservation validation, occupied-address, authorization, and
    * catalog errors.
    * Treasury rejects expired payments, changed fees, exceeded limits,
@@ -1050,29 +1179,30 @@ export class Nft extends Contract {
    * * `contract_address` - Predicted catalog contract address being reserved.
    * * `suffix` - Catalog suffix that must match `contract_address`.
    * * `catalog_price` - Positive catalog price approved for this reservation.
-   * * `fee_shares` - Treasury reward shares to burn toward the protocol fee.
+   * * `payment` - Signed VNTY and fee-asset caps, expected protocol fee, and
+   * deadline.
    * * `operator` - RBAC administrator authorizing the supplied catalog price.
    *
    * # Errors
+   * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
    *
-   * * Fails with `VanityPlateNftError::InvalidSharePayment` for negative
-   * shares or shares
-   * supplied when the reservation fee is zero.
+   * * Treasury rejects invalid or expired budgets, changed fees, and
+   * insufficient caps.
    * * Propagates catalog reservation and treasury share-payment errors. The
    * catalog price
    * remains payable in the configured fee asset.
    */
-  readonly reserveCatalogWithShares: NftMethod<"reserve_catalog_with_shares"> =
+  readonly reserveCatalogWithBudget: NftMethod<"reserve_catalog_with_budget"> =
     {
       read: (methodArgs) =>
         this.read({
-          method: ContractMethods.ReserveCatalogWithShares,
+          method: ContractMethods.ReserveCatalogWithBudget,
           methodArgs,
         }),
       invoke: (args) =>
         this.invoke({
           ...args,
-          method: ContractMethods.ReserveCatalogWithShares,
+          method: ContractMethods.ReserveCatalogWithBudget,
         }),
     };
 

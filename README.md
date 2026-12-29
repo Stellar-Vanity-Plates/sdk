@@ -644,6 +644,9 @@ try {
 | `VNTY_031` | `RpcNetworkDiscoveryError`            | RPC network discovery failed.                                 |
 | `VNTY_032` | `InvalidFarmPartitionError`           | Invalid or overflowing worker partition.                      |
 | `VNTY_033` | `InvalidTokenIdError`                 | Token ID is not an unsigned 256-bit integer.                  |
+| `VNTY_034` | `InvalidVntyPaymentBudgetError`       | Invalid fee amount, VNTY cap, quote, or deadline.             |
+| `VNTY_035` | `InvalidVntyValueToleranceError`      | Invalid VNTY value tolerance.                                 |
+| `VNTY_036` | `InvalidVntyPurchaseBudgetError`      | Invalid full-purchase fee or valuation.                       |
 
 Codes identify distinct conditions and are not reassigned. The registry maps
 each code to its concrete constructor, for example
@@ -743,23 +746,191 @@ retrying. Declared errors are installed on the generated client's pipelines;
 declared events expose helpers such as
 `nft.contract.events.ClaimWordChanged.toEventFilter()`.
 
+#### Reading storage lifetime settings
+
+Each generated client exposes the same two read-only queries. The target and
+minimum and maximum extensions are measured in ledgers. Reading a policy does
+not renew entries.
+
+<!-- deno-check -->
+
+```ts
+import type { NftClient } from "@vanity-plates/sdk/contracts";
+
+export async function readStoragePolicies(nft: NftClient) {
+  await nft.ready();
+  const [instance, persistent] = await Promise.all([
+    nft.contract.getInstanceTtlConfig.read({}),
+    nft.contract.getPersistentTtlConfig.read({}),
+  ]);
+  return { instance, persistent };
+}
+```
+
 #### Guarded payments and current treasury methods
 
-The captured interfaces include NFT `reserve_with_limit`,
-`reserve_for_with_limit`, `reserve_catalog_with_limit`, Marketplace
-`buy_with_limit`, and Treasury `collect_fee_with_limit` and
-`get_fee_shares_quote`. Their generated camelCase helpers and typed
-`VntyPaymentLimit` factories are available from each contract subpath. Limits
-carry an exclusive `deadline`, expected `fee_amount`, exact `fee_credit` and
-`max_shares`, all in the appropriate atomic units. No convenience method selects
-or signs these values on the caller's behalf.
+VNTY budgets use the same type across Treasury `collect_fee_with_budget`,
+Marketplace `buy_with_budget`, and NFT `reserve_with_budget`,
+`reserve_for_with_budget`, and `reserve_catalog_with_budget`. These replace the
+previous `*_with_shares` methods. Both asset caps are transferred in full, VNTY
+covers the protocol fee first, and unused VNTY and fee asset return atomically.
+The payer must hold both full caps. These are **fee-only** entrypoints: seller
+proceeds and catalog premiums remain separate fee-asset payments. For full-price
+Marketplace funding, use `buy_with_payment` below. Network transaction fees are
+always separate.
 
-Treasury also exposes `migrate_defindex_vault` and `VaultMigrationReceipt`;
-Treasury and Marketplace include `migrate_testnet_settlement`. These are
-contract capabilities with their existing authorization requirements, not
-automatic SDK migrations. Error maps were refreshed with the same interfaces.
-Older deployments can fail `ready()` if they lack the required ABI; use an SDK
-release matched to your deployment rather than bypassing compatibility checks.
+`TreasuryClient.quoteVntyPaymentBudget` reads the selected VNTY amount's current
+value through `get_share_value_quote`. It uses integer arithmetic and applies
+**VNTY value tolerance** to that value, not to the uncovered cash. For a 10 USDC
+fee and VNTY currently worth 8 USDC, a 10% tolerance permits a 2.8 USDC cash
+cap. The cash cap rounds upward to cover fractional atomic units.
+
+<!-- deno-check -->
+
+```ts
+import { NetworkConfig } from "@colibri/core";
+import { TreasuryClient } from "@vanity-plates/sdk/contracts";
+
+const treasury = new TreasuryClient({
+  networkConfig: NetworkConfig.TestNet(),
+  contractId: "CC45XY6XSNTTBRJGJOKK27NE5DUWUTGFQSWHXC2QPND5Z7J3M3PLATES", // Replace with your Treasury.
+});
+const quote = await treasury.quoteVntyPaymentBudget({
+  feeAmount: 100_000_000n, // 10 USDC at 7 decimals
+  maxShares: 20_000_000n, // 2 VNTY at 7 decimals
+  vntyValueToleranceBps: 1000, // 10% decline in VNTY value
+  deadline: BigInt(Math.floor(Date.now() / 1000) + 90),
+});
+// Pass quote.payment unchanged as `payment` to the chosen *_with_budget method.
+console.log(quote.payment, quote.estimatedFeeAsset);
+```
+
+`calculateVntyPaymentBudget` provides the same calculation locally when you
+already have a guarded Treasury quote. The signed intent contains `fee_amount`,
+`max_shares`, `max_fee_asset`, and an exclusive Unix `deadline`, in each token's
+atomic units. A changed fee, expired deadline, insufficient combined caps, or
+failed transfer/refund reverts the entire transaction. A positive VNTY amount
+whose value rounds to zero is rejected by Treasury rather than burned for no
+credit.
+
+This tolerance sizes the cash budget; it is not a separate on-chain VNTY
+unit-price floor. If the selected VNTY initially exceeds the whole fee, the
+transaction can still succeed after a larger decline while remaining inside both
+caps. Quotes never sign or submit. Submission still uses explicit Colibri
+transaction/signers configuration, and expired or failed transactions need a new
+user-approved intent.
+
+The existing `*_with_limit` methods remain available for exact fee credit with a
+maximum VNTY spend. Their `VntyPaymentLimit` has `fee_amount`, `fee_credit`,
+`max_shares`, and `deadline`; the cash portion is fixed at
+`fee_amount - fee_credit`. `get_fee_shares_quote` calculates the minimum VNTY
+for that exact credit.
+
+#### Cash fees and VNTY fee distribution
+
+Treasury exposes `collect_fee_cash` for cash fees and `collect_fee_vnty` for
+pure VNTY fees. Cash fees deposit backing and mint beneficiary/cashback rewards.
+VNTY fees transfer existing shares to those recipients and burn only the
+appreciation allocation. With a 50% beneficiary, 25% cashback, 25% appreciation
+split, 100 paid VNTY sends 50 to the beneficiary, returns 25 as cashback, and
+burns 25. Cashback is distinct from an unused funding refund.
+
+`quoteVntyFee({ feeAmount, vntyValueToleranceBps, deadline })` obtains the
+current minimum gross shares, then rounds up a cap allowing the requested value
+decline. Pass its `payment` fields with `payer` to `collect_fee_vnty`. This
+authorizes no cash fallback. `calculateVntyFeeLimit` performs the same
+calculation locally from a `quotedShares` amount. Pure VNTY quotes require
+tolerance below 100%.
+
+`FeeReceipt` separates `fee_shares_paid`, `beneficiary_shares_transferred`,
+`cashback_shares_transferred`, and `fee_shares_burned`. Cash-funded rewards
+retain their `*_shares_minted` fields. Only actual burns reduce accounted
+supply.
+
+#### Complete Marketplace purchases using VNTY
+
+`Marketplace.buy_with_payment` can fund both the fee and seller proceeds with
+VNTY, cash, or both. The seller always receives exactly the listing price minus
+its snapshotted protocol fee, in the configured settlement asset. Treasury first
+distributes the VNTY fee, then redeems backing for the seller, uses cash for any
+remainder, and refunds unused funding atomically. Redemption principal does not
+mint fee rewards.
+
+Use the listing's price and fee rate when requesting a quote. This example
+prepares a purchase; the caller supplies the transaction's signer explicitly:
+
+<!-- deno-check -->
+
+```ts
+import {
+  MarketplaceClient,
+  TreasuryClient,
+} from "@vanity-plates/sdk/contracts";
+
+export async function preparePurchase(
+  market: MarketplaceClient,
+  treasury: TreasuryClient,
+  buyer: string,
+  contractAddress: string,
+  maxShares: bigint,
+) {
+  const listing = await market.read("get_listing", {
+    contract_address: contractAddress,
+  });
+  if (!listing) throw new Error("This plate is no longer listed");
+  const quote = await treasury.quoteVntyPurchaseBudget({
+    price: listing.price,
+    feeAmount: listing.price * BigInt(listing.fee_bps) / 10_000n,
+    maxShares,
+    vntyValueToleranceBps: 100, // 1% VNTY value decline
+    deadline: BigInt(Math.floor(Date.now() / 1000) + 90),
+  });
+  return {
+    buyer,
+    contract_address: contractAddress,
+    expected_price: quote.price,
+    payment: quote.payment,
+  }; // Pass to market.invoke("buy_with_payment", args, { config }).
+}
+```
+
+The whole-purchase `VntyPurchaseBudget` adds `min_redemption_value` to the
+expected fee, funding caps and deadline. This floor is quoted for `max_shares`
+and scaled to the shares actually burned for redemption.
+`quoteVntyPurchaseBudget` reads both fee-credit and backing-redemption
+valuations. It reserves cash using the lower valuation after tolerance, and sets
+a separate redemption floor. `calculateVntyPurchaseBudget` accepts both quoted
+values for local calculation. For a 100 USDC price and 100 VNTY valued at 100
+USDC by both quotes, 1% tolerance reserves up to 1 USDC alongside the 100 VNTY.
+Increasing the VNTY cap can instead reduce the cash cap to zero. Rounding and
+virtual offsets can make the two valuations slightly different.
+
+A quote does not guarantee vault liquidity. Withdrawal loss is charged within
+the buyer's remaining VNTY cap to protect remaining holders. Unavailable
+liquidity, insufficient funding, a missed redemption floor, changed price/fee,
+or expiry reverts the entire purchase, including the NFT transfer. The
+`PurchaseReceipt` in Treasury's `MarketplacePayment` event separates fee
+allocation, backing redeemed, seller proceeds, and all refunds.
+
+The Treasury super-admin binds a compatible Marketplace exactly once through
+`set_marketplace(address, operator)` / `setMarketplace`, which enables it.
+`set_marketplace_enabled(bool, operator)` / `setMarketplaceEnabled` can then
+suspend or resume settlement without clearing or changing that identity.
+`get_marketplace` remains the linked address while disabled;
+`get_marketplace_enabled` reports permission, with Treasury pause an additional
+restriction. Unlinked or missing permission defaults to disabled. After
+upgrading an already linked Treasury with no permission key, verify its identity
+and enable it explicitly; do not call the one-time binding again. Direct user
+redemption through this entrypoint is denied. This restricts the invoking
+contract, but does not prevent one person trading between two addresses they
+control. Existing commitment-based redemptions keep their maturity rules and
+dfToken payout.
+
+Older deployments fail `ready()` when their ABI lacks these methods. Upgrade the
+contracts and use matching addresses before switching a consumer; do not bypass
+compatibility checks. Generated bindings expose only methods in their recorded
+specifications, including administrative methods requiring explicit
+authorization.
 
 ### Server PNG
 
@@ -831,12 +1002,34 @@ All features belong to one SDK. Import the subpath for the capability you need:
 
 ### Using the source package
 
-This release prepares `@vanity-plates/sdk` **0.5.0**. It is a breaking update
-for the address-native NFT ABI: token IDs and balances are U256, plate lookup
-uses one permanent address record, and display metadata is a count from 1–56.
-Generated NFT, Deployer, Marketplace, RBAC and Treasury bindings follow the
-matching contract release. Upgrade the contracts and migrate existing Testnet
-records before switching a consumer to this version.
+Version **0.6.0** changes the pre-1.0 protocol interface. Keep 0.5.0 on
+deployments that still expose the previous interface. Upgrade all five contracts
+together before switching consumers. Call `ready()` against the selected
+deployment before signing. The existing address-native NFT identifiers and
+stored reservations, listings and redemption commitments are retained.
+
+- **Storage lifetime.** RBAC, Deployer, NFT, Marketplace and Treasury each
+  require an instance policy and a persistent-entry policy. A new deployment
+  supplies them at construction. For an existing deployment, initialize RBAC
+  first and have each contract's configuration authority set and read back both
+  policies. The values are ledger counts. The SDK supplies no defaults.
+- **Payments.** Exact-share methods give way to explicit budgets. Cash fee
+  collection uses `collect_fee_cash`. For VNTY payments, use `fee_shares_paid`
+  for gross shares spent. Beneficiary and cashback transfers plus
+  `fee_shares_burned` account for that total. Treat `shares_refunded` as unused
+  funding. The limited-payment methods remain available. Marketplace also
+  supports full-price redemption and quoting by VNTY value.
+- **Treasury identity.** Marketplace and NFT remove `set_treasury` and
+  `TreasuryChanged`. Replacing Treasury requires a dedicated migration. Treasury
+  removes `migrate_defindex_vault`, `VaultMigrationReceipt` and `VaultMigrated`.
+  Its Marketplace binding is permanent. A separate permission method and
+  `MarketplaceEnabledChanged` event control enablement.
+- **NFT pause.** `getPaused`, `pause` and `unpause` govern business mutations,
+  including paid-reservation completion, approval revocation, deployment burns,
+  metadata, configuration and escrow transfers or cancellation. Queries and
+  authorized upgrades and unpause remain available. Existing reservations and
+  approvals continue to expire during a pause. A missing pause key means
+  unpaused.
 
 The React adapter requires React 19.1+ within 19.x and supports a shared
 TanStack Query 5 client with Colibri React. Upgrade React DOM and its types
@@ -880,11 +1073,15 @@ SDK's shared Colibri exports.
 
 `deno task generate` regenerates the three binding files from the captured
 `tests/fixtures/contract-specs/<name>.json`; `check:generated` verifies all
-fifteen files without writing. The specs are extracted from the matching
-reproducible contract release; public contract IDs and release Wasm hashes are
-recorded in `tests/fixtures/protocol-specs.json`. Regeneration does not refresh
-them from the network. `examples/testnet.json` is a dated deployment fixture;
-supply explicit addresses for your deployment.
+fifteen files without writing. All five bindings include the new storage
+lifetime controls. The NFT, Marketplace and Treasury clients also use the
+updated VNTY payment interfaces. The snapshots match both clean builds of the
+release candidate. `tests/fixtures/protocol-specs.json` records the Wasm and
+spec hashes, source archive digest, Git tree and base commit. The listed
+addresses belong to an earlier deployment. Check each deployed interface before
+using this version. Regeneration does not refresh them from the network.
+`examples/testnet.json` is a dated deployment fixture; supply explicit addresses
+for your deployment.
 
 ### Checks and contributing
 

@@ -23,18 +23,10 @@ for (const name of ["nft", "deployer", "marketplace", "treasury", "rbac"]) {
       /export (?:type )?\{[^}]*\} from "\.\/colibri\.ts";\n/g,
       "",
     );
-    let aliased = local.replace(
+    const aliased = local.replace(
       /from "\.\/(constants|types)\.ts"/g,
       `from "@/contracts/${name}/$1.ts"`,
     );
-    // Bindings 0.1.0 emits a value import even when a spec has no UDT factories.
-    // This is the only import-kind adaptation, required by verbatim-module-syntax.
-    if (name === "deployer" && path === "types.ts") {
-      aliased = aliased.replace(
-        "import { SorobanType }",
-        "import type { SorobanType }",
-      );
-    }
     const formatter = new Deno.Command(Deno.execPath(), {
       args: ["fmt", "--ext=ts", "-"],
       stdin: "piped",

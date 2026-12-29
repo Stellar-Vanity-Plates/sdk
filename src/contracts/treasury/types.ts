@@ -160,29 +160,6 @@ export type GetPausedInput = Record<string, never>;
 export type GetPausedOutput = SorobanType.Bool;
 
 /**
- * Deposits a cash fee idle in DeFindex and issues VNTY rewards.
- *
- * # Arguments
- * * `e` - Contract execution environment.
- * * `payer` - Authorized payer.
- * * `amount` - Positive fee in USDC base units.
- *
- * # Returns
- * The actual retained value, dfTokens received, and VNTY issued.
- *
- * # Errors
- * Fails while paused, on unavailable net NAV, invalid deposit output, zero
- * share mint, transfer, or authorization failure.
- */
-export type CollectFeeInput = {
-  payer: SorobanType.Input.Address;
-  amount: SorobanType.Input.I128;
-};
-
-/** Decoded return value of collect_fee. */
-export type CollectFeeOutput = FeeReceipt;
-
-/**
  * Values only Treasury's dfToken position, including idle USDC inside
  * DeFindex.
  *
@@ -213,14 +190,22 @@ export type GetSnapshotOutput = TreasurySnapshot;
  *
  * # Returns
  * Nothing.
+ * * `instance_ttl_config` - Initial instance/code policy, supplied by the
+ * caller in ledgers.
+ * * `persistent_ttl_config` - Initial persistent-entry policy, supplied by
+ * the caller in ledgers.
  *
  * # Errors
  * Rejects invalid assets, vault strategy membership, fee splits, or
  * unauthorized setup. Share SAC administration is transferred separately.
+ * TTL configuration fails with `TtlConfigError::InvalidConfig` for reversed
+ * addition bounds.
  */
 export type ConstructorInput = {
   config: TreasuryConfigArgs;
   operator: SorobanType.Input.Address;
+  instance_ttl_config: TtlConfigArgs;
+  persistent_ttl_config: TtlConfigArgs;
 };
 
 /**
@@ -331,6 +316,23 @@ export type PreviewSharesInput = {
 export type PreviewSharesOutput = SorobanType.I128;
 
 /**
+ * Reads the permanently linked Marketplace, including while disabled.
+ *
+ * # Arguments
+ * * `e` - Contract execution environment.
+ *
+ * # Returns
+ * The linked Marketplace, or `None` before its first binding.
+ *
+ * # Errors
+ * Storage and TTL renewal errors propagate.
+ */
+export type GetMarketplaceInput = Record<string, never>;
+
+/** Decoded return value of get_marketplace. */
+export type GetMarketplaceOutput = SorobanType.Option<SorobanType.Address>;
+
+/**
  * Refreshes reports for the configured DeFindex vault.
  *
  * # Arguments
@@ -394,6 +396,83 @@ export type SetBeneficiaryInput = {
 
 /** Decoded return value of set_beneficiary. */
 export type SetBeneficiaryOutput = null;
+
+/**
+ * Links and enables the only Marketplace allowed to redeem backing
+ * immediately.
+ *
+ * # Arguments
+ * * `e` - Contract execution environment.
+ * * `marketplace` - Compatible deployed Marketplace, fixed after this call.
+ * * `operator` - RBAC Admin authorizing the initial link.
+ *
+ * # Errors
+ * Rejects missing Admin authorization, an existing link or incompatible
+ * configuration.
+ */
+export type SetMarketplaceInput = {
+  marketplace: SorobanType.Input.Address;
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of set_marketplace. */
+export type SetMarketplaceOutput = null;
+
+/**
+ * Deposits a cash fee idle in DeFindex and issues VNTY rewards.
+ *
+ * # Arguments
+ * * `e` - Contract execution environment.
+ * * `payer` - Authorized payer.
+ * * `amount` - Positive fee in USDC base units.
+ *
+ * # Returns
+ * The actual retained value, dfTokens received, and VNTY issued.
+ *
+ * # Errors
+ * Fails while paused, on unavailable net NAV, invalid deposit output, zero
+ * share mint, transfer, or authorization failure.
+ */
+export type CollectFeeCashInput = {
+  payer: SorobanType.Input.Address;
+  amount: SorobanType.Input.I128;
+};
+
+/** Decoded return value of collect_fee_cash. */
+export type CollectFeeCashOutput = FeeReceipt;
+
+/**
+ * Collects a protocol fee entirely in VNTY and redistributes the configured
+ * shares.
+ *
+ * # Arguments
+ * * `e` - Execution environment.
+ * * `payer` - Authorizes the fee and the fixed maximum transfer; receives
+ * cashback and change.
+ * * `amount` - Expected complete fee in settlement-asset atomic units.
+ * * `max_shares` - Fixed maximum VNTY funding, transferred before
+ * settlement.
+ * * `deadline` - Exclusive execution deadline in Unix seconds.
+ *
+ * # Returns
+ * Gross shares paid, beneficiary/cashback transfers, appreciation burn and
+ * unused change.
+ *
+ * # Errors
+ * Rejects pause, expiry, invalid amounts, insufficient share caps,
+ * unavailable valuation,
+ * exhausted supply, invalid share transfers, and missing authorization.
+ * Never collects cash.
+ */
+export type CollectFeeVntyInput = {
+  payer: SorobanType.Input.Address;
+  amount: SorobanType.Input.I128;
+  max_shares: SorobanType.Input.I128;
+  deadline: SorobanType.Input.U64;
+};
+
+/** Decoded return value of collect_fee_vnty. */
+export type CollectFeeVntyOutput = FeeReceipt;
 
 /**
  * Reads accounted VNTY supply, including committed shares.
@@ -575,7 +654,8 @@ export type PreviewRedemptionOutput = SorobanType.Vec<StrategyRedemption>;
  * * `fee_credit` - Positive fee-asset credit to purchase with VNTY.
  *
  * # Returns
- * Minimum VNTY in atomic units, rounded upward.
+ * Minimum gross VNTY payment in atomic units, rounded upward before
+ * redistribution.
  *
  * # Errors
  * Rejects invalid credit, unavailable NAV, overflow, or a burn exhausting
@@ -667,6 +747,27 @@ export type ClaimStrategyKeeperInput = {
 export type ClaimStrategyKeeperOutput = null;
 
 /**
+ * Quotes the current fee-asset value of a VNTY budget, rounded down.
+ *
+ * # Arguments
+ * * `e` - Execution environment.
+ * * `shares` - Nonnegative VNTY amount in atomic units.
+ *
+ * # Returns
+ * Fee-asset atomic units at current guarded NAV; zero for zero shares.
+ *
+ * # Errors
+ * Rejects negative shares, shares exceeding supply, unavailable NAV, or
+ * overflow.
+ */
+export type GetShareValueQuoteInput = {
+  shares: SorobanType.Input.I128;
+};
+
+/** Decoded return value of get_share_value_quote. */
+export type GetShareValueQuoteOutput = SorobanType.I128;
+
+/**
  * Releases locked DeFindex fees for one configured strategy.
  *
  * # Arguments
@@ -728,7 +829,7 @@ export type AddStrategyDepositorOutput = null;
  * exclusive Unix deadline.
  *
  * # Returns
- * Actual shares burned, exact fee credit, cash collected, and reward
+ * Gross VNTY paid, redistributed shares, appreciation burn, cash and reward
  * accounting.
  *
  * # Errors
@@ -749,65 +850,135 @@ export type CollectFeeWithLimitInput = {
 export type CollectFeeWithLimitOutput = FeeReceipt;
 
 /**
- * Moves all Treasury backing into an empty replacement vault while paused.
+ * Settles a complete sale through the configured Marketplace only.
  *
  * # Arguments
  * * `e` - Contract execution environment.
- * * `new_vault` - Empty single-USDC vault managed by this Treasury.
- * * `allocations` - Complete target strategy set and buy-only weights.
- * * `min_usdc` - Minimum measured USDC received from the old position.
- * * `min_new_shares` - Minimum new dfTokens after deposit and initialization
- * rounding.
- * * `operator` - Current RBAC Treasurer authorizing the one-time backing
- * movement.
+ * * `marketplace` - Configured contract authorizing this invocation.
+ * * `buyer` - Authorized payer and cashback recipient.
+ * * `seller` - Listing owner receiving settlement assets.
+ * * `price` - Complete price including the signed protocol fee.
+ * * `payment` - Fixed funding caps, fee, proportional redemption floor and
+ * deadline.
  *
  * # Returns
- * Actual old shares redeemed, USDC moved, and new shares received.
+ * Separate fee, backing redemption, seller payment and refund accounting.
  *
  * # Errors
- * Requires pause, zero pending redemption liabilities, a valid empty managed
- * target and allocations,
- * sufficient measured output, and successful dependency execution. Failure
- * is atomic.
+ * Rejects unauthorized markets/payers, pause, expiry, invalid amounts,
+ * spending
+ * caps, insufficient redemption value, unavailable liquidity or invalid
+ * asset movement.
  */
-export type MigrateDefindexVaultInput = {
-  new_vault: SorobanType.Input.Address;
-  allocations: SorobanType.Input.Vec<
-    StrategyAllocationArgs,
-    StrategyAllocation
-  >;
-  min_usdc: SorobanType.Input.I128;
-  min_new_shares: SorobanType.Input.I128;
-  operator: SorobanType.Input.Address;
+export type SettleMarketPurchaseInput = {
+  marketplace: SorobanType.Input.Address;
+  buyer: SorobanType.Input.Address;
+  seller: SorobanType.Input.Address;
+  price: SorobanType.Input.I128;
+  payment: VntyPurchaseBudgetArgs;
 };
 
-/** Decoded return value of migrate_defindex_vault. */
-export type MigrateDefindexVaultOutput = VaultMigrationReceipt;
+/** Decoded return value of settle_market_purchase. */
+export type SettleMarketPurchaseOutput = PurchaseReceipt;
 
 /**
- * Burns VNTY toward a fee and deposits only its uncovered cash remainder.
+ * Collects fixed VNTY and cash caps, refunds change, and deposits only
+ * retained cash.
  *
  * # Arguments
  * * `e` - Contract execution environment.
  * * `payer` - Authorized payer.
  * * `amount` - Positive nominal USDC fee.
- * * `fee_shares` - Nonnegative VNTY base units to burn.
+ * * `payment` - Signed VNTY and fee-asset caps, expected fee, and deadline.
  *
  * # Returns
  * The cash, burn, deposit, and reward accounting receipt.
  *
  * # Errors
- * Rejects overpayment, unavailable guarded NAV even for share-only fees, or
- * any error from collect_fee.
+ * Rejects expired or invalid budgets, changed fees, insufficient caps,
+ * unavailable NAV, final-share burns, transfer/refund failure, or missing
+ * authorization.
  */
-export type CollectFeeWithSharesInput = {
+export type CollectFeeWithBudgetInput = {
   payer: SorobanType.Input.Address;
   amount: SorobanType.Input.I128;
-  fee_shares: SorobanType.Input.I128;
+  payment: VntyPaymentBudgetArgs;
 };
 
-/** Decoded return value of collect_fee_with_shares. */
-export type CollectFeeWithSharesOutput = FeeReceipt;
+/** Decoded return value of collect_fee_with_budget. */
+export type CollectFeeWithBudgetOutput = FeeReceipt;
+
+/**
+ * Reads the instance storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * # Returns
+ * The stored policy, in ledgers.
+ * # Errors
+ * ConfigNotFound if this policy has not been initialized.
+ */
+export type GetInstanceTtlConfigInput = Record<string, never>;
+
+/** Decoded return value of get_instance_ttl_config. */
+export type GetInstanceTtlConfigOutput = TtlConfig;
+
+/**
+ * Reads whether the linked Marketplace has immediate-redemption permission.
+ *
+ * # Arguments
+ * * `e` - Contract execution environment.
+ *
+ * # Returns
+ * The saved permission, defaulting to false when no permission was recorded.
+ * Treasury pause is an additional independent restriction on settlement.
+ *
+ * # Errors
+ * Storage and TTL renewal errors propagate.
+ */
+export type GetMarketplaceEnabledInput = Record<string, never>;
+
+/** Decoded return value of get_marketplace_enabled. */
+export type GetMarketplaceEnabledOutput = SorobanType.Bool;
+
+/**
+ * Stores the instance storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * * `config` - Target and minimum/maximum additions, in ledgers.
+ * * `operator` - Current configuration authority authorizing this
+ * invocation.
+ * # Errors
+ * InvalidConfig for reversed bounds; existing authority and authorization
+ * errors propagate.
+ */
+export type SetInstanceTtlConfigInput = {
+  config: TtlConfigArgs;
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of set_instance_ttl_config. */
+export type SetInstanceTtlConfigOutput = null;
+
+/**
+ * Enables or disables immediate redemption without changing the Marketplace
+ * identity.
+ *
+ * # Arguments
+ * * `e` - Contract execution environment.
+ * * `enabled` - Whether the linked Marketplace may settle complete
+ * purchases.
+ * * `operator` - RBAC Admin authorizing the permission change.
+ *
+ * # Errors
+ * Rejects missing Admin authorization or an absent Marketplace link.
+ */
+export type SetMarketplaceEnabledInput = {
+  enabled: SorobanType.Input.Bool;
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of set_marketplace_enabled. */
+export type SetMarketplaceEnabledOutput = null;
 
 /**
  * Distributes locked fees under the configured DeFindex fee policy.
@@ -927,6 +1098,20 @@ export type GetAccountingParametersInput = Record<string, never>;
 export type GetAccountingParametersOutput = AccountingParameters;
 
 /**
+ * Reads the persistent storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * # Returns
+ * The stored policy, in ledgers.
+ * # Errors
+ * ConfigNotFound if this policy has not been initialized.
+ */
+export type GetPersistentTtlConfigInput = Record<string, never>;
+
+/** Decoded return value of get_persistent_ttl_config. */
+export type GetPersistentTtlConfigOutput = TtlConfig;
+
+/**
  * Removes one depositor from a configured DeFindex strategy.
  *
  * # Arguments
@@ -973,6 +1158,45 @@ export type SetDefindexFeeReceiverInput = {
 
 /** Decoded return value of set_defindex_fee_receiver. */
 export type SetDefindexFeeReceiverOutput = null;
+
+/**
+ * Stores the persistent storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * * `config` - Target and minimum/maximum additions, in ledgers.
+ * * `operator` - Current configuration authority authorizing this
+ * invocation.
+ * # Errors
+ * InvalidConfig for reversed bounds; existing authority and authorization
+ * errors propagate.
+ */
+export type SetPersistentTtlConfigInput = {
+  config: TtlConfigArgs;
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of set_persistent_ttl_config. */
+export type SetPersistentTtlConfigOutput = null;
+
+/**
+ * Quotes the current cash value of a pro-rata backing redemption.
+ *
+ * # Arguments
+ * * `e` - Contract execution environment.
+ * * `shares` - Nonnegative VNTY amount, no greater than accounted supply.
+ *
+ * # Returns
+ * Fee-asset value before execution costs; this does not guarantee liquidity.
+ *
+ * # Errors
+ * Rejects invalid shares, accounting or unavailable valuation.
+ */
+export type GetRedemptionValueQuoteInput = {
+  shares: SorobanType.Input.I128;
+};
+
+/** Decoded return value of get_redemption_value_quote. */
+export type GetRedemptionValueQuoteOutput = SorobanType.I128;
 
 /**
  * Removes one depositor Wasm hash from a configured DeFindex strategy.
@@ -1054,10 +1278,6 @@ export type TreasuryMethodMap = {
     input: GetPausedInput;
     output: GetPausedOutput;
   };
-  collect_fee: {
-    input: CollectFeeInput;
-    output: CollectFeeOutput;
-  };
   get_snapshot: {
     input: GetSnapshotInput;
     output: GetSnapshotOutput;
@@ -1082,6 +1302,10 @@ export type TreasuryMethodMap = {
     input: PreviewSharesInput;
     output: PreviewSharesOutput;
   };
+  get_marketplace: {
+    input: GetMarketplaceInput;
+    output: GetMarketplaceOutput;
+  };
   report_defindex: {
     input: ReportDefindexInput;
     output: ReportDefindexOutput;
@@ -1093,6 +1317,18 @@ export type TreasuryMethodMap = {
   set_beneficiary: {
     input: SetBeneficiaryInput;
     output: SetBeneficiaryOutput;
+  };
+  set_marketplace: {
+    input: SetMarketplaceInput;
+    output: SetMarketplaceOutput;
+  };
+  collect_fee_cash: {
+    input: CollectFeeCashInput;
+    output: CollectFeeCashOutput;
+  };
+  collect_fee_vnty: {
+    input: CollectFeeVntyInput;
+    output: CollectFeeVntyOutput;
   };
   get_total_shares: {
     input: GetTotalSharesInput;
@@ -1142,6 +1378,10 @@ export type TreasuryMethodMap = {
     input: ClaimStrategyKeeperInput;
     output: ClaimStrategyKeeperOutput;
   };
+  get_share_value_quote: {
+    input: GetShareValueQuoteInput;
+    output: GetShareValueQuoteOutput;
+  };
   release_defindex_fees: {
     input: ReleaseDefindexFeesInput;
     output: ReleaseDefindexFeesOutput;
@@ -1154,13 +1394,29 @@ export type TreasuryMethodMap = {
     input: CollectFeeWithLimitInput;
     output: CollectFeeWithLimitOutput;
   };
-  migrate_defindex_vault: {
-    input: MigrateDefindexVaultInput;
-    output: MigrateDefindexVaultOutput;
+  settle_market_purchase: {
+    input: SettleMarketPurchaseInput;
+    output: SettleMarketPurchaseOutput;
   };
-  collect_fee_with_shares: {
-    input: CollectFeeWithSharesInput;
-    output: CollectFeeWithSharesOutput;
+  collect_fee_with_budget: {
+    input: CollectFeeWithBudgetInput;
+    output: CollectFeeWithBudgetOutput;
+  };
+  get_instance_ttl_config: {
+    input: GetInstanceTtlConfigInput;
+    output: GetInstanceTtlConfigOutput;
+  };
+  get_marketplace_enabled: {
+    input: GetMarketplaceEnabledInput;
+    output: GetMarketplaceEnabledOutput;
+  };
+  set_instance_ttl_config: {
+    input: SetInstanceTtlConfigInput;
+    output: SetInstanceTtlConfigOutput;
+  };
+  set_marketplace_enabled: {
+    input: SetMarketplaceEnabledInput;
+    output: SetMarketplaceEnabledOutput;
   };
   distribute_defindex_fees: {
     input: DistributeDefindexFeesInput;
@@ -1182,6 +1438,10 @@ export type TreasuryMethodMap = {
     input: GetAccountingParametersInput;
     output: GetAccountingParametersOutput;
   };
+  get_persistent_ttl_config: {
+    input: GetPersistentTtlConfigInput;
+    output: GetPersistentTtlConfigOutput;
+  };
   remove_strategy_depositor: {
     input: RemoveStrategyDepositorInput;
     output: RemoveStrategyDepositorOutput;
@@ -1189,6 +1449,14 @@ export type TreasuryMethodMap = {
   set_defindex_fee_receiver: {
     input: SetDefindexFeeReceiverInput;
     output: SetDefindexFeeReceiverOutput;
+  };
+  set_persistent_ttl_config: {
+    input: SetPersistentTtlConfigInput;
+    output: SetPersistentTtlConfigOutput;
+  };
+  get_redemption_value_quote: {
+    input: GetRedemptionValueQuoteInput;
+    output: GetRedemptionValueQuoteOutput;
   };
   remove_strategy_allowed_hash: {
     input: RemoveStrategyAllowedHashInput;
@@ -1254,18 +1522,34 @@ export type TreasuryMethod<Method extends keyof TreasuryMethodMap> = {
 export type FeeReceipt = SorobanType.Custom<{
   kind: "struct";
   fields: {
+    /** Appreciation allocation of realized cash value. */
     appreciation_amount: SorobanType.I128;
+    /** Beneficiary allocation of realized cash value. */
     beneficiary_amount: SorobanType.I128;
     beneficiary_shares_minted: SorobanType.I128;
+    /** Existing VNTY transferred to the configured beneficiary. */
+    beneficiary_shares_transferred: SorobanType.I128;
+    /** Cashback allocation of realized cash value. */
     cashback_amount: SorobanType.I128;
     cashback_shares_minted: SorobanType.I128;
+    /** Existing VNTY returned to the original payer as cashback. */
+    cashback_shares_transferred: SorobanType.I128;
     fee_amount: SorobanType.I128;
     fee_asset_collected: SorobanType.I128;
+    /** Unused signed settlement-asset funding returned to the payer. */
+    fee_asset_refunded: SorobanType.I128;
+    /** Appreciation allocation destroyed without withdrawing backing. */
     fee_shares_burned: SorobanType.I128;
+    /** Gross existing VNTY allocated to the fee, before redistribution. */
+    fee_shares_paid: SorobanType.I128;
+    /** Nominal fee credit of gross VNTY paid; cashback is not counted again. */
     fee_shares_value: SorobanType.I128;
     invested_amount: SorobanType.I128;
     payer: SorobanType.Address;
+    /** Realized backing from newly deposited cash only. */
     realized_value: SorobanType.I128;
+    /** Unused signed VNTY funding returned separately from cashback. */
+    shares_refunded: SorobanType.I128;
     strategy_investments: SorobanType.Vec<StrategyInvestment>;
     total_shares_minted: SorobanType.I128;
   };
@@ -1353,6 +1637,46 @@ export const TreasuryConfig: SorobanType.Factory<TreasuryConfig> = SorobanType
   .Custom.fromSpec<TreasuryConfig>(
     () => TreasurySpec,
     "TreasuryConfig",
+  );
+
+/** Atomic full-price settlement. Refunds exclude earned fee cashback. */
+export type PurchaseReceipt = SorobanType.Custom<{
+  kind: "struct";
+  fields: {
+    /** Buyer cash retained for both the fee and seller payment. */
+    cash_paid: SorobanType.I128;
+    /** Actual settlement assets received from the vault. */
+    cash_redeemed: SorobanType.I128;
+    /** Unused buyer cash funding returned. */
+    cash_refunded: SorobanType.I128;
+    /**
+     * Fee distribution; its refund fields are zero because funding is shared.
+     */
+    fee: FeeReceipt;
+    /**
+     * Any redemption proceeds exceeding the seller payment returned to the
+     * buyer.
+     */
+    redemption_cash_refunded: SorobanType.I128;
+    /** VNTY burned only to redeem backing for the seller payment. */
+    redemption_shares_burned: SorobanType.I128;
+    /** Exact settlement assets transferred to the seller. */
+    seller_proceeds: SorobanType.I128;
+    /** Unused gross VNTY funding returned separately from cashback. */
+    shares_refunded: SorobanType.I128;
+    /** Actual dfTokens withdrawn, independently measured. */
+    vault_shares_redeemed: SorobanType.I128;
+  };
+}>;
+
+/** Raw or validated values accepted by the PurchaseReceipt factory. */
+export type PurchaseReceiptArgs = SorobanType.Input.Custom<PurchaseReceipt>;
+
+/** Validate, encode and decode PurchaseReceipt using its contract declaration. */
+export const PurchaseReceipt: SorobanType.Factory<PurchaseReceipt> = SorobanType
+  .Custom.fromSpec<PurchaseReceipt>(
+    () => TreasurySpec,
+    "PurchaseReceipt",
   );
 
 /** The RebalanceReceipt type declared by the contract. */
@@ -1610,32 +1934,27 @@ export const AccountingParameters: SorobanType.Factory<AccountingParameters> =
     );
 
 /**
- * Measured backing movement; VNTY supply and accounting denomination remain
- * unchanged.
+ * Target remaining lifetime and per-call addition bounds, all measured in
+ * ledgers.
  */
-export type VaultMigrationReceipt = SorobanType.Custom<{
+export type TtlConfig = SorobanType.Custom<{
   kind: "struct";
   fields: {
-    new_vault: SorobanType.Address;
-    new_vault_shares: SorobanType.I128;
-    previous_vault: SorobanType.Address;
-    previous_vault_shares: SorobanType.I128;
-    usdc_moved: SorobanType.I128;
+    max_extension: SorobanType.U32;
+    min_extension: SorobanType.U32;
+    target: SorobanType.U32;
   };
 }>;
 
-/** Raw or validated values accepted by the VaultMigrationReceipt factory. */
-export type VaultMigrationReceiptArgs = SorobanType.Input.Custom<
-  VaultMigrationReceipt
->;
+/** Raw or validated values accepted by the TtlConfig factory. */
+export type TtlConfigArgs = SorobanType.Input.Custom<TtlConfig>;
 
-/** Validate, encode and decode VaultMigrationReceipt using its contract declaration. */
-export const VaultMigrationReceipt: SorobanType.Factory<VaultMigrationReceipt> =
-  SorobanType
-    .Custom.fromSpec<VaultMigrationReceipt>(
-      () => TreasurySpec,
-      "VaultMigrationReceipt",
-    );
+/** Validate, encode and decode TtlConfig using its contract declaration. */
+export const TtlConfig: SorobanType.Factory<TtlConfig> = SorobanType
+  .Custom.fromSpec<TtlConfig>(
+    () => TreasurySpec,
+    "TtlConfig",
+  );
 
 /**
  * Signed fee coverage intent. All amounts use their token's atomic units.
@@ -1647,7 +1966,9 @@ export type VntyPaymentLimit = SorobanType.Custom<{
     deadline: SorobanType.U64;
     /** Expected complete protocol fee; prevents an unapproved cash increase. */
     fee_amount: SorobanType.I128;
-    /** Exact fee-asset credit purchased by burning VNTY. */
+    /**
+     * Exact fee-asset credit purchased with VNTY before reward redistribution.
+     */
     fee_credit: SorobanType.I128;
     /**
      * Maximum VNTY transferred temporarily, with unused shares refunded
@@ -1668,6 +1989,83 @@ export const VntyPaymentLimit: SorobanType.Factory<VntyPaymentLimit> =
       "VntyPaymentLimit",
     );
 
+/**
+ * Signed protocol-fee spending caps. Amounts use each token's atomic units.
+ *
+ * Both caps are transferred in full. VNTY is used first; unused shares and
+ * fee assets are refunded atomically. Seller proceeds and catalog premiums
+ * are separate payments and are not included in this budget.
+ */
+export type VntyPaymentBudget = SorobanType.Custom<{
+  kind: "struct";
+  fields: {
+    /** Exclusive execution deadline in Unix seconds. */
+    deadline: SorobanType.U64;
+    /** Expected complete protocol fee; rejects a fee change after signing. */
+    fee_amount: SorobanType.I128;
+    /** Maximum fee asset transferred temporarily, with unused cash refunded. */
+    max_fee_asset: SorobanType.I128;
+    /** Maximum VNTY transferred temporarily, with unused shares refunded. */
+    max_shares: SorobanType.I128;
+  };
+}>;
+
+/** Raw or validated values accepted by the VntyPaymentBudget factory. */
+export type VntyPaymentBudgetArgs = SorobanType.Input.Custom<VntyPaymentBudget>;
+
+/** Validate, encode and decode VntyPaymentBudget using its contract declaration. */
+export const VntyPaymentBudget: SorobanType.Factory<VntyPaymentBudget> =
+  SorobanType
+    .Custom.fromSpec<VntyPaymentBudget>(
+      () => TreasurySpec,
+      "VntyPaymentBudget",
+    );
+
+/**
+ * Signed spending and redemption limits for a complete marketplace purchase.
+ * Amounts use their token's atomic units. Both funding caps are transferred
+ * once.
+ */
+export type VntyPurchaseBudget = SorobanType.Custom<{
+  kind: "struct";
+  fields: {
+    /** Exclusive execution deadline in Unix seconds. */
+    deadline: SorobanType.U64;
+    /**
+     * Expected protocol fee within the listing price, verified by Marketplace.
+     */
+    fee_amount: SorobanType.I128;
+    /**
+     * Maximum settlement-asset funding for fees and seller proceeds together.
+     */
+    max_fee_asset: SorobanType.I128;
+    /**
+     * Maximum gross VNTY funding for fees and seller-payment redemption
+     * together.
+     */
+    max_shares: SorobanType.I128;
+    /**
+     * Minimum settlement value for `max_shares` redeemed; applied proportionally
+     * to the shares actually burned for redemption, with floor rounding.
+     * Fee-distribution shares are excluded from this redemption-price check.
+     */
+    min_redemption_value: SorobanType.I128;
+  };
+}>;
+
+/** Raw or validated values accepted by the VntyPurchaseBudget factory. */
+export type VntyPurchaseBudgetArgs = SorobanType.Input.Custom<
+  VntyPurchaseBudget
+>;
+
+/** Validate, encode and decode VntyPurchaseBudget using its contract declaration. */
+export const VntyPurchaseBudget: SorobanType.Factory<VntyPurchaseBudget> =
+  SorobanType
+    .Custom.fromSpec<VntyPurchaseBudget>(
+      () => TreasurySpec,
+      "VntyPurchaseBudget",
+    );
+
 // -----------------------------------------------------------------------------
 // Events
 // -----------------------------------------------------------------------------
@@ -1681,18 +2079,6 @@ export type Rebalanced = {
 /** Indexed fields accepted by the Rebalanced event filters. */
 export type RebalancedTopics = {
   operator: SorobanType.Input.Address;
-};
-
-/** Fields emitted by SharesBurned. */
-export type SharesBurned = {
-  owner: SorobanType.Address;
-  shares_burned: SorobanType.I128;
-  value_covered: SorobanType.I128;
-};
-
-/** Indexed fields accepted by the SharesBurned event filters. */
-export type SharesBurnedTopics = {
-  owner: SorobanType.Input.Address;
 };
 
 /** Fields emitted by SharesMinted. */
@@ -1711,17 +2097,6 @@ export type SharesMinted = {
 export type SharesMintedTopics = {
   payer: SorobanType.Input.Address;
   beneficiary: SorobanType.Input.Address;
-};
-
-/** Fields emitted by VaultMigrated. */
-export type VaultMigrated = {
-  operator: SorobanType.Address;
-  receipt: VaultMigrationReceipt;
-};
-
-/** Indexed fields accepted by the VaultMigrated event filters. */
-export type VaultMigratedTopics = {
-  operator: SorobanType.Input.Address;
 };
 
 /** Fields emitted by FeeSplitChanged. */
@@ -1783,6 +2158,39 @@ export type DefindexFeesLocked = {
 /** Indexed fields accepted by the DefindexFeesLocked event filters. */
 export type DefindexFeesLockedTopics = {
   operator: SorobanType.Input.Address;
+};
+
+/** Fields emitted by MarketplacePayment. */
+export type MarketplacePayment = {
+  marketplace: SorobanType.Address;
+  buyer: SorobanType.Address;
+  seller: SorobanType.Address;
+  price: SorobanType.I128;
+  receipt: PurchaseReceipt;
+};
+
+/** Indexed fields accepted by the MarketplacePayment event filters. */
+export type MarketplacePaymentTopics = {
+  marketplace: SorobanType.Input.Address;
+  buyer: SorobanType.Input.Address;
+  seller: SorobanType.Input.Address;
+};
+
+/** Fields emitted by VntyFeeDistributed. */
+export type VntyFeeDistributed = {
+  payer: SorobanType.Address;
+  beneficiary: SorobanType.Address;
+  fee_shares_paid: SorobanType.I128;
+  fee_value_covered: SorobanType.I128;
+  beneficiary_shares_transferred: SorobanType.I128;
+  cashback_shares_transferred: SorobanType.I128;
+  shares_burned: SorobanType.I128;
+};
+
+/** Indexed fields accepted by the VntyFeeDistributed event filters. */
+export type VntyFeeDistributedTopics = {
+  payer: SorobanType.Input.Address;
+  beneficiary: SorobanType.Input.Address;
 };
 
 /** Fields emitted by CollateralDeposited. */
@@ -1955,6 +2363,19 @@ export type StrategyDepositorChangedTopics = {
   strategy: SorobanType.Input.Address;
 };
 
+/** Fields emitted by MarketplaceEnabledChanged. */
+export type MarketplaceEnabledChanged = {
+  operator: SorobanType.Address;
+  marketplace: SorobanType.Address;
+  enabled: SorobanType.Bool;
+};
+
+/** Indexed fields accepted by the MarketplaceEnabledChanged event filters. */
+export type MarketplaceEnabledChangedTopics = {
+  operator: SorobanType.Input.Address;
+  marketplace: SorobanType.Input.Address;
+};
+
 /** Fields emitted by StrategyDepositCapChanged. */
 export type StrategyDepositCapChanged = {
   operator: SorobanType.Address;
@@ -2033,17 +2454,9 @@ export type TreasuryEvents = ContractEventRegistry & {
     Rebalanced,
     RebalancedTopics
   >;
-  readonly SharesBurned: ContractEventDefinition<
-    SharesBurned,
-    SharesBurnedTopics
-  >;
   readonly SharesMinted: ContractEventDefinition<
     SharesMinted,
     SharesMintedTopics
-  >;
-  readonly VaultMigrated: ContractEventDefinition<
-    VaultMigrated,
-    VaultMigratedTopics
   >;
   readonly FeeSplitChanged: ContractEventDefinition<
     FeeSplitChanged,
@@ -2064,6 +2477,14 @@ export type TreasuryEvents = ContractEventRegistry & {
   readonly DefindexFeesLocked: ContractEventDefinition<
     DefindexFeesLocked,
     DefindexFeesLockedTopics
+  >;
+  readonly MarketplacePayment: ContractEventDefinition<
+    MarketplacePayment,
+    MarketplacePaymentTopics
+  >;
+  readonly VntyFeeDistributed: ContractEventDefinition<
+    VntyFeeDistributed,
+    VntyFeeDistributedTopics
   >;
   readonly CollateralDeposited: ContractEventDefinition<
     CollateralDeposited,
@@ -2116,6 +2537,10 @@ export type TreasuryEvents = ContractEventRegistry & {
   readonly StrategyDepositorChanged: ContractEventDefinition<
     StrategyDepositorChanged,
     StrategyDepositorChangedTopics
+  >;
+  readonly MarketplaceEnabledChanged: ContractEventDefinition<
+    MarketplaceEnabledChanged,
+    MarketplaceEnabledChangedTopics
   >;
   readonly StrategyDepositCapChanged: ContractEventDefinition<
     StrategyDepositCapChanged,
