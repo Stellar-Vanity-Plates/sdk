@@ -45,7 +45,11 @@ export function consumerConfiguration(config: {
         ),
       ),
       ...publicImports,
-      "react-dom/server": config.imports["react-dom/server"],
+      // This consumer resolves without the repository lockfile. Use React's
+      // range for the server renderer so both can pick the same patch.
+      "react-dom/server": `${
+        config.imports.react.replace("npm:react@", "npm:react-dom@")
+      }/server`,
       "@types/react-dom/server": config.imports["@types/react-dom/server"],
     },
     ...(artifactUrl
