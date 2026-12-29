@@ -30,6 +30,7 @@ import { NftSpec } from "@/contracts/nft/constants.ts";
  * Nothing on success.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  * Fails on missing required state, invalid input, or missing required
  * authorization.
  */
@@ -56,6 +57,7 @@ export type BurnOutput = null;
  * recipient.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  *
  * * Fails with `VanityPlateNftError::DeployerNotFound` when no deployer is
  * configured.
@@ -97,6 +99,25 @@ export type NameInput = Record<string, never>;
 export type NameOutput = SorobanType.String;
 
 /**
+ * Pauses transfers, approvals, reservations, minting, burns, and
+ * metadata/configuration changes.
+ * Paid reservations retain their original expiry while paused.
+ *
+ * # Arguments
+ * * `e` - Contract execution environment.
+ * * `operator` - RBAC administrator authorizing the pause.
+ *
+ * # Errors
+ * Fails if already paused or if Admin authorization is missing.
+ */
+export type PauseInput = {
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of pause. */
+export type PauseOutput = null;
+
+/**
  * Returns the collection symbol.
  *
  * # Arguments
@@ -130,6 +151,7 @@ export type SymbolOutput = SorobanType.String;
  * Nothing on success.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  * Fails on missing required state, invalid input, or missing required
  * authorization.
  */
@@ -176,6 +198,7 @@ export type BalanceOutput = SorobanType.U256;
  * * `suffix` - Claimed suffix that must match `contract_address`.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  *
  * * Fails when `recipient` does not authorize the invocation or cannot pay
  * the fee.
@@ -191,8 +214,7 @@ export type BalanceOutput = SorobanType.U256;
  * claimed.
  * * Fails with `VanityPlateNftError::AddressReserved` when an active
  * reservation exists.
- * * Fails with `VanityPlateNftError::ReservationConfigNotFound` when config
- * is
+ * * F
  */
 export type ReserveInput = {
   recipient: SorobanType.Input.Address;
@@ -202,6 +224,24 @@ export type ReserveInput = {
 
 /** Decoded return value of reserve. */
 export type ReserveOutput = null;
+
+/**
+ * Resumes all NFT mutations; does not revive expired reservations or
+ * approvals.
+ *
+ * # Arguments
+ * * `e` - Contract execution environment.
+ * * `operator` - RBAC administrator authorizing recovery.
+ *
+ * # Errors
+ * Fails if not paused or if Admin authorization is missing.
+ */
+export type UnpauseInput = {
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of unpause. */
+export type UnpauseOutput = null;
 
 /**
  * Replaces the NFT implementation with installed Wasm.
@@ -283,6 +323,7 @@ export type OwnerOfOutput = SorobanType.Address;
  * Nothing on success.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  * Fails on missing required state, invalid input, or missing required
  * authorization.
  */
@@ -340,6 +381,24 @@ export type TokenUriInput = {
 export type TokenUriOutput = SorobanType.String;
 
 /**
+ * Returns whether all NFT mutations are paused, excluding recovery controls.
+ *
+ * # Arguments
+ * * `e` - Contract execution environment.
+ *
+ * # Returns
+ * True while mutation entrypoints are disabled. Reads still renew storage
+ * TTL.
+ *
+ * # Errors
+ * Propagates storage and TTL renewal errors.
+ */
+export type GetPausedInput = Record<string, never>;
+
+/** Decoded return value of get_paused. */
+export type GetPausedOutput = SorobanType.Bool;
+
+/**
  * Reserves a vanity contract address for a recipient using a separate payer.
  *
  * # Arguments
@@ -351,6 +410,7 @@ export type TokenUriOutput = SorobanType.String;
  * * `suffix` - Claimed suffix that must match `contract_address`.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  *
  * * Fails when `payer` does not authorize the invocation or cannot pay the
  * fee.
@@ -364,9 +424,7 @@ export type TokenUriOutput = SorobanType.String;
  * address is occupied.
  * * Fails with `VanityPlateNftError::AddressAlreadyMinted` when already
  * claimed.
- * * Fails with `VanityPlateNftError::AddressReserved` when an active
- * reservation exists.
- * * Fails with `
+ * * Fails with `VanityPlateNf
  */
 export type ReserveForInput = {
   payer: SorobanType.Input.Address;
@@ -450,6 +508,7 @@ export type GetDeployerOutput = SorobanType.Address;
  * * `operator` - RBAC administrator authorizing the update.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  *
  * * Fails with `VanityPlateNftError::RbacNotFound` when RBAC is unavailable.
  * * Propagates authorization and role errors from the RBAC contract.
@@ -462,35 +521,6 @@ export type SetBaseUriInput = {
 
 /** Decoded return value of set_base_uri. */
 export type SetBaseUriOutput = null;
-
-/**
- * Changes the treasury that processes reservation fees and cashback.
- *
- * # Arguments
- *
- * * `e` - Contract execution environment.
- * * `treasury` - New Wasm-backed treasury contract.
- * * `operator` - RBAC administrator authorizing the update.
- *
- * # Errors
- *
- * * Fails with `VanityPlateNftError::RbacNotFound` when RBAC is unavailable.
- * * Fails with `VanityPlateNftError::ReservationConfigNotFound` when config
- * is unavailable.
- * * Fails with `VanityPlateNftError::InvalidTreasury` for a non-Wasm or
- * incompatible
- * replacement, existing treasury assets, shares, or redemptions, or a
- * replacement that
- * does not administer the shared reward asset.
- * * Propagates authorization and role errors from the RBAC contract.
- */
-export type SetTreasuryInput = {
-  treasury: SorobanType.Input.Address;
-  operator: SorobanType.Input.Address;
-};
-
-/** Decoded return value of set_treasury. */
-export type SetTreasuryOutput = null;
 
 /**
  * Initializes the vanity plate NFT collection and reservation policy.
@@ -506,6 +536,10 @@ export type SetTreasuryOutput = null;
  * * `catalog_config` - Beneficiary receiving administrator-approved catalog
  * prices.
  * * `operator` - RBAC administrator authorizing construction.
+ * * `instance_ttl_config` - Initial instance/code policy, supplied by the
+ * caller in ledgers.
+ * * `persistent_ttl_config` - Initial persistent-entry policy, supplied by
+ * the caller in ledgers.
  *
  * # Errors
  *
@@ -515,10 +549,7 @@ export type SetTreasuryOutput = null;
  * collection.
  * * Fails with `VanityPlateNftError::InvalidTreasury` for incompatible
  * treasury governance,
- * an undeployed fee or reward asset, or a non-Wasm treasury.
- * * Fails with `VanityPlateNftError::InvalidReservationFee` for a negative
- * fee.
- * * Fails with `VanityPlateNftError::InvalidReservationDuration` for an inv
+ * an undeployed fee or re
  */
 export type ConstructorInput = {
   rbac: SorobanType.Input.Address;
@@ -527,6 +558,8 @@ export type ConstructorInput = {
   reservation_config: ReservationConfigArgs;
   catalog_config: CatalogConfigArgs;
   operator: SorobanType.Input.Address;
+  instance_ttl_config: TtlConfigArgs;
+  persistent_ttl_config: TtlConfigArgs;
 };
 
 /**
@@ -544,6 +577,7 @@ export type ConstructorInput = {
  * Nothing on success.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  * Fails on missing required state, invalid input, or missing required
  * authorization.
  */
@@ -572,6 +606,7 @@ export type TransferFromOutput = null;
  * Nothing on success.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  * Fails on missing required state, invalid input, or missing required
  * authorization.
  */
@@ -622,6 +657,7 @@ export type GetReservationOutput = SorobanType.Option<MintReservation>;
  * * `operator` - RBAC administrator authorizing the supplied catalog price.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  *
  * * Fails when `recipient` or `operator` does not authorize.
  * * Fails for an invalid suffix, occupied or minted address, or active
@@ -675,6 +711,7 @@ export type GetCatalogConfigOutput = CatalogConfig;
  * deadline.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  * Propagates reservation validation, occupied-address, authorization, and
  * catalog errors.
  * Treasury rejects expired payments, changed fees, exceeded limits,
@@ -725,24 +762,24 @@ export type IsApprovedForAllOutput = SorobanType.Bool;
  * * `recipient` - Address paying the fee and receiving the NFT.
  * * `contract_address` - Predicted vanity contract address being reserved.
  * * `suffix` - Claimed suffix that must match `contract_address`.
- * * `fee_shares` - Treasury reward shares to burn toward the fee.
+ * * `payment` - Signed VNTY and fee-asset caps, expected fee, and deadline.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  *
- * * Fails with `VanityPlateNftError::InvalidSharePayment` for negative
- * shares or shares
- * supplied when the reservation fee is zero.
+ * * Treasury rejects invalid or expired budgets, changed fees, and
+ * insufficient caps.
  * * Propagates reservation validation and treasury share-payment errors.
  */
-export type ReserveWithSharesInput = {
+export type ReserveWithBudgetInput = {
   recipient: SorobanType.Input.Address;
   contract_address: SorobanType.Input.Address;
   suffix: SorobanType.Input.String;
-  fee_shares: SorobanType.Input.I128;
+  payment: VntyPaymentBudgetArgs;
 };
 
-/** Decoded return value of reserve_with_shares. */
-export type ReserveWithSharesOutput = null;
+/** Decoded return value of reserve_with_budget. */
+export type ReserveWithBudgetOutput = null;
 
 /**
  * Sets 1..=56 highlighted characters with controller authorization; deployed
@@ -757,6 +794,7 @@ export type ReserveWithSharesOutput = null;
  * Nothing on success.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  * Fails on missing required state, invalid input, or missing required
  * authorization.
  */
@@ -778,6 +816,7 @@ export type SetCharacterCountOutput = null;
  * * `operator` - RBAC administrator authorizing the update.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  *
  * * Fails with `VanityPlateNftError::RbacNotFound` when RBAC is unavailable.
  * * Fails with `VanityPlateNftError::ReservationConfigNotFound` when config
@@ -854,6 +893,7 @@ export type GetReservationConfigOutput = ReservationConfig;
  * deadline.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  * Propagates reservation validation, occupied-address, authorization, and
  * catalog errors.
  * Treasury rejects expired payments, changed fees, exceeded limits,
@@ -872,6 +912,20 @@ export type ReserveForWithLimitInput = {
 export type ReserveForWithLimitOutput = null;
 
 /**
+ * Reads the instance storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * # Returns
+ * The stored policy, in ledgers.
+ * # Errors
+ * ConfigNotFound if this policy has not been initialized.
+ */
+export type GetInstanceTtlConfigInput = Record<string, never>;
+
+/** Decoded return value of get_instance_ttl_config. */
+export type GetInstanceTtlConfigOutput = TtlConfig;
+
+/**
  * Reserves for another recipient while burning the payer's reward shares
  * toward the fee.
  *
@@ -882,25 +936,25 @@ export type ReserveForWithLimitOutput = null;
  * * `recipient` - Address that will receive the NFT.
  * * `contract_address` - Predicted vanity contract address being reserved.
  * * `suffix` - Claimed suffix that must match `contract_address`.
- * * `fee_shares` - Treasury reward shares to burn toward the fee.
+ * * `payment` - Signed VNTY and fee-asset caps, expected fee, and deadline.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  *
- * * Fails with `VanityPlateNftError::InvalidSharePayment` for negative
- * shares or shares
- * supplied when the reservation fee is zero.
+ * * Treasury rejects invalid or expired budgets, changed fees, and
+ * insufficient caps.
  * * Propagates reservation validation and treasury share-payment errors.
  */
-export type ReserveForWithSharesInput = {
+export type ReserveForWithBudgetInput = {
   payer: SorobanType.Input.Address;
   recipient: SorobanType.Input.Address;
   contract_address: SorobanType.Input.Address;
   suffix: SorobanType.Input.String;
-  fee_shares: SorobanType.Input.I128;
+  payment: VntyPaymentBudgetArgs;
 };
 
-/** Decoded return value of reserve_for_with_shares. */
-export type ReserveForWithSharesOutput = null;
+/** Decoded return value of reserve_for_with_budget. */
+export type ReserveForWithBudgetOutput = null;
 
 /**
  * Changes the account receiving catalog prices.
@@ -912,6 +966,7 @@ export type ReserveForWithSharesOutput = null;
  * * `operator` - RBAC administrator authorizing the change.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  *
  * Propagates authorization and role errors from the RBAC contract.
  */
@@ -924,6 +979,25 @@ export type SetCatalogBeneficiaryInput = {
 export type SetCatalogBeneficiaryOutput = null;
 
 /**
+ * Stores the instance storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * * `config` - Target and minimum/maximum additions, in ledgers.
+ * * `operator` - Current configuration authority authorizing this
+ * invocation.
+ * # Errors
+ * InvalidConfig for reversed bounds; existing authority and authorization
+ * errors propagate.
+ */
+export type SetInstanceTtlConfigInput = {
+  config: TtlConfigArgs;
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of set_instance_ttl_config. */
+export type SetInstanceTtlConfigOutput = null;
+
+/**
  * Changes how many ledgers a reservation remains valid.
  *
  * # Arguments
@@ -934,6 +1008,7 @@ export type SetCatalogBeneficiaryOutput = null;
  * * `operator` - RBAC administrator authorizing the update.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  *
  * * Fails with `VanityPlateNftError::RbacNotFound` when RBAC is unavailable.
  * * Fails with `VanityPlateNftError::ReservationConfigNotFound` when config
@@ -949,6 +1024,39 @@ export type SetReservationDurationInput = {
 
 /** Decoded return value of set_reservation_duration. */
 export type SetReservationDurationOutput = null;
+
+/**
+ * Reads the persistent storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * # Returns
+ * The stored policy, in ledgers.
+ * # Errors
+ * ConfigNotFound if this policy has not been initialized.
+ */
+export type GetPersistentTtlConfigInput = Record<string, never>;
+
+/** Decoded return value of get_persistent_ttl_config. */
+export type GetPersistentTtlConfigOutput = TtlConfig;
+
+/**
+ * Stores the persistent storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * * `config` - Target and minimum/maximum additions, in ledgers.
+ * * `operator` - Current configuration authority authorizing this
+ * invocation.
+ * # Errors
+ * InvalidConfig for reversed bounds; existing authority and authorization
+ * errors propagate.
+ */
+export type SetPersistentTtlConfigInput = {
+  config: TtlConfigArgs;
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of set_persistent_ttl_config. */
+export type SetPersistentTtlConfigOutput = null;
 
 /**
  * Reserves a vanity address using a fixed fee credit and bounded VNTY
@@ -967,6 +1075,7 @@ export type SetReservationDurationOutput = null;
  * * `operator` - RBAC administrator coauthorizing the catalog price.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  * Propagates reservation validation, occupied-address, authorization, and
  * catalog errors.
  * Treasury rejects expired payments, changed fees, exceeded limits,
@@ -996,29 +1105,30 @@ export type ReserveCatalogWithLimitOutput = null;
  * * `contract_address` - Predicted catalog contract address being reserved.
  * * `suffix` - Catalog suffix that must match `contract_address`.
  * * `catalog_price` - Positive catalog price approved for this reservation.
- * * `fee_shares` - Treasury reward shares to burn toward the protocol fee.
+ * * `payment` - Signed VNTY and fee-asset caps, expected protocol fee, and
+ * deadline.
  * * `operator` - RBAC administrator authorizing the supplied catalog price.
  *
  * # Errors
+ * Fails with `PausableError::EnforcedPause` while NFT mutations are paused.
  *
- * * Fails with `VanityPlateNftError::InvalidSharePayment` for negative
- * shares or shares
- * supplied when the reservation fee is zero.
+ * * Treasury rejects invalid or expired budgets, changed fees, and
+ * insufficient caps.
  * * Propagates catalog reservation and treasury share-payment errors. The
  * catalog price
  * remains payable in the configured fee asset.
  */
-export type ReserveCatalogWithSharesInput = {
+export type ReserveCatalogWithBudgetInput = {
   recipient: SorobanType.Input.Address;
   contract_address: SorobanType.Input.Address;
   suffix: SorobanType.Input.String;
   catalog_price: SorobanType.Input.I128;
-  fee_shares: SorobanType.Input.I128;
+  payment: VntyPaymentBudgetArgs;
   operator: SorobanType.Input.Address;
 };
 
-/** Decoded return value of reserve_catalog_with_shares. */
-export type ReserveCatalogWithSharesOutput = null;
+/** Decoded return value of reserve_catalog_with_budget. */
+export type ReserveCatalogWithBudgetOutput = null;
 
 /** Callable ABI methods available through read and invoke; excludes __constructor. */
 export type NftMethodMap = {
@@ -1033,6 +1143,10 @@ export type NftMethodMap = {
   name: {
     input: NameInput;
     output: NameOutput;
+  };
+  pause: {
+    input: PauseInput;
+    output: PauseOutput;
   };
   symbol: {
     input: SymbolInput;
@@ -1049,6 +1163,10 @@ export type NftMethodMap = {
   reserve: {
     input: ReserveInput;
     output: ReserveOutput;
+  };
+  unpause: {
+    input: UnpauseInput;
+    output: UnpauseOutput;
   };
   upgrade: {
     input: UpgradeInput;
@@ -1074,6 +1192,10 @@ export type NftMethodMap = {
     input: TokenUriInput;
     output: TokenUriOutput;
   };
+  get_paused: {
+    input: GetPausedInput;
+    output: GetPausedOutput;
+  };
   reserve_for: {
     input: ReserveForInput;
     output: ReserveForOutput;
@@ -1093,10 +1215,6 @@ export type NftMethodMap = {
   set_base_uri: {
     input: SetBaseUriInput;
     output: SetBaseUriOutput;
-  };
-  set_treasury: {
-    input: SetTreasuryInput;
-    output: SetTreasuryOutput;
   };
   transfer_from: {
     input: TransferFromInput;
@@ -1126,9 +1244,9 @@ export type NftMethodMap = {
     input: IsApprovedForAllInput;
     output: IsApprovedForAllOutput;
   };
-  reserve_with_shares: {
-    input: ReserveWithSharesInput;
-    output: ReserveWithSharesOutput;
+  reserve_with_budget: {
+    input: ReserveWithBudgetInput;
+    output: ReserveWithBudgetOutput;
   };
   set_character_count: {
     input: SetCharacterCountInput;
@@ -1150,25 +1268,41 @@ export type NftMethodMap = {
     input: ReserveForWithLimitInput;
     output: ReserveForWithLimitOutput;
   };
-  reserve_for_with_shares: {
-    input: ReserveForWithSharesInput;
-    output: ReserveForWithSharesOutput;
+  get_instance_ttl_config: {
+    input: GetInstanceTtlConfigInput;
+    output: GetInstanceTtlConfigOutput;
+  };
+  reserve_for_with_budget: {
+    input: ReserveForWithBudgetInput;
+    output: ReserveForWithBudgetOutput;
   };
   set_catalog_beneficiary: {
     input: SetCatalogBeneficiaryInput;
     output: SetCatalogBeneficiaryOutput;
   };
+  set_instance_ttl_config: {
+    input: SetInstanceTtlConfigInput;
+    output: SetInstanceTtlConfigOutput;
+  };
   set_reservation_duration: {
     input: SetReservationDurationInput;
     output: SetReservationDurationOutput;
+  };
+  get_persistent_ttl_config: {
+    input: GetPersistentTtlConfigInput;
+    output: GetPersistentTtlConfigOutput;
+  };
+  set_persistent_ttl_config: {
+    input: SetPersistentTtlConfigInput;
+    output: SetPersistentTtlConfigOutput;
   };
   reserve_catalog_with_limit: {
     input: ReserveCatalogWithLimitInput;
     output: ReserveCatalogWithLimitOutput;
   };
-  reserve_catalog_with_shares: {
-    input: ReserveCatalogWithSharesInput;
-    output: ReserveCatalogWithSharesOutput;
+  reserve_catalog_with_budget: {
+    input: ReserveCatalogWithBudgetInput;
+    output: ReserveCatalogWithBudgetOutput;
   };
 };
 
@@ -1223,35 +1357,27 @@ export type NftMethod<Method extends keyof NftMethodMap> = {
 // -----------------------------------------------------------------------------
 
 /**
- * Signed fee coverage intent. All amounts use their token's atomic units.
+ * Target remaining lifetime and per-call addition bounds, all measured in
+ * ledgers.
  */
-export type VntyPaymentLimit = SorobanType.Custom<{
+export type TtlConfig = SorobanType.Custom<{
   kind: "struct";
   fields: {
-    /** Exclusive execution deadline in Unix seconds. */
-    deadline: SorobanType.U64;
-    /** Expected complete protocol fee; prevents an unapproved cash increase. */
-    fee_amount: SorobanType.I128;
-    /** Exact fee-asset credit purchased by burning VNTY. */
-    fee_credit: SorobanType.I128;
-    /**
-     * Maximum VNTY transferred temporarily, with unused shares refunded
-     * atomically.
-     */
-    max_shares: SorobanType.I128;
+    max_extension: SorobanType.U32;
+    min_extension: SorobanType.U32;
+    target: SorobanType.U32;
   };
 }>;
 
-/** Raw or validated values accepted by the VntyPaymentLimit factory. */
-export type VntyPaymentLimitArgs = SorobanType.Input.Custom<VntyPaymentLimit>;
+/** Raw or validated values accepted by the TtlConfig factory. */
+export type TtlConfigArgs = SorobanType.Input.Custom<TtlConfig>;
 
-/** Validate, encode and decode VntyPaymentLimit using its contract declaration. */
-export const VntyPaymentLimit: SorobanType.Factory<VntyPaymentLimit> =
-  SorobanType
-    .Custom.fromSpec<VntyPaymentLimit>(
-      () => NftSpec,
-      "VntyPaymentLimit",
-    );
+/** Validate, encode and decode TtlConfig using its contract declaration. */
+export const TtlConfig: SorobanType.Factory<TtlConfig> = SorobanType
+  .Custom.fromSpec<TtlConfig>(
+    () => NftSpec,
+    "TtlConfig",
+  );
 
 /**
  * One permanent record per represented contract address.
@@ -1339,6 +1465,71 @@ export const ReservationConfig: SorobanType.Factory<ReservationConfig> =
       "ReservationConfig",
     );
 
+/**
+ * Signed fee coverage intent. All amounts use their token's atomic units.
+ */
+export type VntyPaymentLimit = SorobanType.Custom<{
+  kind: "struct";
+  fields: {
+    /** Exclusive execution deadline in Unix seconds. */
+    deadline: SorobanType.U64;
+    /** Expected complete protocol fee; prevents an unapproved cash increase. */
+    fee_amount: SorobanType.I128;
+    /**
+     * Exact fee-asset credit purchased with VNTY before reward redistribution.
+     */
+    fee_credit: SorobanType.I128;
+    /**
+     * Maximum VNTY transferred temporarily, with unused shares refunded
+     * atomically.
+     */
+    max_shares: SorobanType.I128;
+  };
+}>;
+
+/** Raw or validated values accepted by the VntyPaymentLimit factory. */
+export type VntyPaymentLimitArgs = SorobanType.Input.Custom<VntyPaymentLimit>;
+
+/** Validate, encode and decode VntyPaymentLimit using its contract declaration. */
+export const VntyPaymentLimit: SorobanType.Factory<VntyPaymentLimit> =
+  SorobanType
+    .Custom.fromSpec<VntyPaymentLimit>(
+      () => NftSpec,
+      "VntyPaymentLimit",
+    );
+
+/**
+ * Signed protocol-fee spending caps. Amounts use each token's atomic units.
+ *
+ * Both caps are transferred in full. VNTY is used first; unused shares and
+ * fee assets are refunded atomically. Seller proceeds and catalog premiums
+ * are separate payments and are not included in this budget.
+ */
+export type VntyPaymentBudget = SorobanType.Custom<{
+  kind: "struct";
+  fields: {
+    /** Exclusive execution deadline in Unix seconds. */
+    deadline: SorobanType.U64;
+    /** Expected complete protocol fee; rejects a fee change after signing. */
+    fee_amount: SorobanType.I128;
+    /** Maximum fee asset transferred temporarily, with unused cash refunded. */
+    max_fee_asset: SorobanType.I128;
+    /** Maximum VNTY transferred temporarily, with unused shares refunded. */
+    max_shares: SorobanType.I128;
+  };
+}>;
+
+/** Raw or validated values accepted by the VntyPaymentBudget factory. */
+export type VntyPaymentBudgetArgs = SorobanType.Input.Custom<VntyPaymentBudget>;
+
+/** Validate, encode and decode VntyPaymentBudget using its contract declaration. */
+export const VntyPaymentBudget: SorobanType.Factory<VntyPaymentBudget> =
+  SorobanType
+    .Custom.fromSpec<VntyPaymentBudget>(
+      () => NftSpec,
+      "VntyPaymentBudget",
+    );
+
 // -----------------------------------------------------------------------------
 // Events
 // -----------------------------------------------------------------------------
@@ -1404,18 +1595,6 @@ export type ApproveForAllTopics = {
   owner: SorobanType.Input.Address;
 };
 
-/** Fields emitted by TreasuryChanged. */
-export type TreasuryChanged = {
-  operator: SorobanType.Address;
-  previous_treasury: SorobanType.Address;
-  new_treasury: SorobanType.Address;
-};
-
-/** Indexed fields accepted by the TreasuryChanged event filters. */
-export type TreasuryChangedTopics = {
-  operator: SorobanType.Input.Address;
-};
-
 /** Fields emitted by ReservationCreated. */
 export type ReservationCreated = {
   contract_address: SorobanType.Address;
@@ -1463,6 +1642,18 @@ export type CatalogReservationCreatedTopics = {
   recipient: SorobanType.Input.Address;
 };
 
+/** Event emitted when the contract is paused. */
+export type Paused = Record<string, never>;
+
+/** Indexed fields accepted by the Paused event filters. */
+export type PausedTopics = Record<string, never>;
+
+/** Event emitted when the contract is unpaused. */
+export type Unpaused = Record<string, never>;
+
+/** Indexed fields accepted by the Unpaused event filters. */
+export type UnpausedTopics = Record<string, never>;
+
 /** Event definitions bound to this client, with typed decoding and filters. */
 export type NftEvents = ContractEventRegistry & {
   readonly Burn: ContractEventDefinition<
@@ -1485,10 +1676,6 @@ export type NftEvents = ContractEventRegistry & {
     ApproveForAll,
     ApproveForAllTopics
   >;
-  readonly TreasuryChanged: ContractEventDefinition<
-    TreasuryChanged,
-    TreasuryChangedTopics
-  >;
   readonly ReservationCreated: ContractEventDefinition<
     ReservationCreated,
     ReservationCreatedTopics
@@ -1500,6 +1687,14 @@ export type NftEvents = ContractEventRegistry & {
   readonly CatalogReservationCreated: ContractEventDefinition<
     CatalogReservationCreated,
     CatalogReservationCreatedTopics
+  >;
+  readonly Paused: ContractEventDefinition<
+    Paused,
+    PausedTopics
+  >;
+  readonly Unpaused: ContractEventDefinition<
+    Unpaused,
+    UnpausedTopics
   >;
 };
 

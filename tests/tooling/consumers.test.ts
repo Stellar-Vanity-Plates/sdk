@@ -17,6 +17,28 @@ describe("isolated consumer resolution", () => {
     assertFalse("minimumDependencyAge" in config);
   });
 
+  it("matches React DOM to the consumer React range even when the repo renderer is pinned", () => {
+    const fixture = {
+      ...config,
+      imports: {
+        ...config.imports,
+        react: "npm:react@^19.1.1",
+        "react/jsx-runtime": "npm:react@^19.1.1/jsx-runtime",
+        "react-dom/server": "npm:react-dom@19.3.0/server",
+      },
+    };
+    for (const artifact of [undefined, "file:///isolated/package/"]) {
+      const { imports, scopes } = consumerConfiguration(fixture, artifact);
+      assertEquals(imports.react, fixture.imports.react);
+      assertEquals(imports["react-dom/server"], "npm:react-dom@^19.1.1/server");
+      if (artifact) assertEquals(scopes?.[artifact].react, imports.react);
+    }
+    assertEquals(
+      fixture.imports["react-dom/server"],
+      "npm:react-dom@19.3.0/server",
+    );
+  });
+
   it("checks every published subpath through JSR without local package fallbacks", () => {
     const consumer = consumerConfiguration(config);
     assertFalse("scopes" in consumer);

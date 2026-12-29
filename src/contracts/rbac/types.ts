@@ -94,12 +94,25 @@ export type HasRoleInput = {
 export type HasRoleOutput = SorobanType.Bool;
 
 /**
- * Accepts an active administrator proposal for the proposed address.
+ * Accepts the proposal, transferring Admin and the outgoing administrator's
+ * other roles.
+ *
+ * At acceptance, each of Treasurer, Rebalancer and Upgrader is also assigned
+ * to `operator` if its current holder is the outgoing administrator. Roles
+ * assigned to other addresses remain unchanged. This is an intentional
+ * handover of all RBAC authority held by the outgoing administrator, not
+ * just Admin.
+ * Assignments are evaluated at acceptance, not when the proposal was
+ * created.
+ *
+ * The role changes and removal of the pending proposal happen atomically.
+ * Emits `RoleChanged` for Admin and each operational role transferred.
  *
  * # Arguments
  *
  * * `e` - Contract execution environment.
- * * `operator` - Proposed administrator accepting the role.
+ * * `operator` - Proposed administrator authorizing acceptance of Admin and
+ * any roles transferred with it.
  *
  * # Errors
  *
@@ -199,19 +212,30 @@ export type SetUpgraderOutput = null;
  * * `admin` - Highest authority, allowed to reassign every operational role.
  * * `treasurer` - Address assigned to the treasurer role.
  * * `upgrader` - Address assigned to the upgrader role.
+ * * `instance_ttl_config` - Initial instance/code policy, supplied by the
+ * caller in ledgers.
+ * * `persistent_ttl_config` - Initial persistent-entry policy, supplied by
+ * the caller in ledgers.
  *
  * # Errors
  *
  * Fails when `admin` does not authorize construction.
+ * TTL configuration fails with `TtlConfigError::InvalidConfig` for reversed
+ * addition bounds.
  */
 export type ConstructorInput = {
   admin: SorobanType.Input.Address;
   treasurer: SorobanType.Input.Address;
   upgrader: SorobanType.Input.Address;
+  instance_ttl_config: TtlConfigArgs;
+  persistent_ttl_config: TtlConfigArgs;
 };
 
 /**
  * Proposes an address as the next administrator.
+ *
+ * No roles change until acceptance. See `accept_admin` for the automatic
+ * transfer of operational roles held by the outgoing administrator.
  *
  * # Arguments
  *
@@ -285,6 +309,72 @@ export type SetRebalancerInput = {
 /** Decoded return value of set_rebalancer. */
 export type SetRebalancerOutput = null;
 
+/**
+ * Reads the instance storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * # Returns
+ * The stored policy, in ledgers.
+ * # Errors
+ * ConfigNotFound if this policy has not been initialized.
+ */
+export type GetInstanceTtlConfigInput = Record<string, never>;
+
+/** Decoded return value of get_instance_ttl_config. */
+export type GetInstanceTtlConfigOutput = TtlConfig;
+
+/**
+ * Stores the instance storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * * `config` - Target and minimum/maximum additions, in ledgers.
+ * * `operator` - Current configuration authority authorizing this
+ * invocation.
+ * # Errors
+ * InvalidConfig for reversed bounds; existing authority and authorization
+ * errors propagate.
+ */
+export type SetInstanceTtlConfigInput = {
+  config: TtlConfigArgs;
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of set_instance_ttl_config. */
+export type SetInstanceTtlConfigOutput = null;
+
+/**
+ * Reads the persistent storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * # Returns
+ * The stored policy, in ledgers.
+ * # Errors
+ * ConfigNotFound if this policy has not been initialized.
+ */
+export type GetPersistentTtlConfigInput = Record<string, never>;
+
+/** Decoded return value of get_persistent_ttl_config. */
+export type GetPersistentTtlConfigOutput = TtlConfig;
+
+/**
+ * Stores the persistent storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * * `config` - Target and minimum/maximum additions, in ledgers.
+ * * `operator` - Current configuration authority authorizing this
+ * invocation.
+ * # Errors
+ * InvalidConfig for reversed bounds; existing authority and authorization
+ * errors propagate.
+ */
+export type SetPersistentTtlConfigInput = {
+  config: TtlConfigArgs;
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of set_persistent_ttl_config. */
+export type SetPersistentTtlConfigOutput = null;
+
 /** Callable ABI methods available through read and invoke; excludes __constructor. */
 export type RbacMethodMap = {
   upgrade: {
@@ -326,6 +416,22 @@ export type RbacMethodMap = {
   set_rebalancer: {
     input: SetRebalancerInput;
     output: SetRebalancerOutput;
+  };
+  get_instance_ttl_config: {
+    input: GetInstanceTtlConfigInput;
+    output: GetInstanceTtlConfigOutput;
+  };
+  set_instance_ttl_config: {
+    input: SetInstanceTtlConfigInput;
+    output: SetInstanceTtlConfigOutput;
+  };
+  get_persistent_ttl_config: {
+    input: GetPersistentTtlConfigInput;
+    output: GetPersistentTtlConfigOutput;
+  };
+  set_persistent_ttl_config: {
+    input: SetPersistentTtlConfigInput;
+    output: SetPersistentTtlConfigOutput;
   };
 };
 
@@ -378,6 +484,29 @@ export type RbacMethod<Method extends keyof RbacMethodMap> = {
 // -----------------------------------------------------------------------------
 // Contract types
 // -----------------------------------------------------------------------------
+
+/**
+ * Target remaining lifetime and per-call addition bounds, all measured in
+ * ledgers.
+ */
+export type TtlConfig = SorobanType.Custom<{
+  kind: "struct";
+  fields: {
+    max_extension: SorobanType.U32;
+    min_extension: SorobanType.U32;
+    target: SorobanType.U32;
+  };
+}>;
+
+/** Raw or validated values accepted by the TtlConfig factory. */
+export type TtlConfigArgs = SorobanType.Input.Custom<TtlConfig>;
+
+/** Validate, encode and decode TtlConfig using its contract declaration. */
+export const TtlConfig: SorobanType.Factory<TtlConfig> = SorobanType
+  .Custom.fromSpec<TtlConfig>(
+    () => RbacSpec,
+    "TtlConfig",
+  );
 
 /** The Role type declared by the contract. */
 export type Role = SorobanType.Custom<{

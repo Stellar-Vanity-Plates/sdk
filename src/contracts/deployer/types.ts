@@ -10,7 +10,8 @@ import type {
   ContractEventDefinition,
   ContractEventRegistry,
 } from "@colibri/core";
-import type { SorobanType } from "@colibri/core";
+import { SorobanType } from "@colibri/core";
+import { DeployerSpec } from "@/contracts/deployer/constants.ts";
 
 // -----------------------------------------------------------------------------
 // Methods
@@ -82,6 +83,9 @@ export type GetNftOutput = SorobanType.Address;
 /**
  * Links the single NFT contract whose claims may be redeemed through this
  * deployer.
+ *
+ * This one-time configuration emits no event. Query `get_nft` to read the
+ * link.
  *
  * # Arguments
  *
@@ -162,14 +166,22 @@ export type GetRbacOutput = SorobanType.Address;
  * * `e` - Contract execution environment.
  * * `rbac` - RBAC contract used for administrative checks.
  * * `operator` - RBAC administrator authorizing construction.
+ * * `instance_ttl_config` - Initial instance/code policy, supplied by the
+ * caller in ledgers.
+ * * `persistent_ttl_config` - Initial persistent-entry policy, supplied by
+ * the caller in ledgers.
  *
  * # Errors
  *
  * Propagates authorization and role errors from the RBAC contract.
+ * TTL configuration fails with `TtlConfigError::InvalidConfig` for reversed
+ * addition bounds.
  */
 export type ConstructorInput = {
   rbac: SorobanType.Input.Address;
   operator: SorobanType.Input.Address;
+  instance_ttl_config: TtlConfigArgs;
+  persistent_ttl_config: TtlConfigArgs;
 };
 
 /**
@@ -194,6 +206,72 @@ export type GetPredictedAddressInput = {
 
 /** Decoded return value of get_predicted_address. */
 export type GetPredictedAddressOutput = SorobanType.Address;
+
+/**
+ * Reads the instance storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * # Returns
+ * The stored policy, in ledgers.
+ * # Errors
+ * ConfigNotFound if this policy has not been initialized.
+ */
+export type GetInstanceTtlConfigInput = Record<string, never>;
+
+/** Decoded return value of get_instance_ttl_config. */
+export type GetInstanceTtlConfigOutput = TtlConfig;
+
+/**
+ * Stores the instance storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * * `config` - Target and minimum/maximum additions, in ledgers.
+ * * `operator` - Current configuration authority authorizing this
+ * invocation.
+ * # Errors
+ * InvalidConfig for reversed bounds; existing authority and authorization
+ * errors propagate.
+ */
+export type SetInstanceTtlConfigInput = {
+  config: TtlConfigArgs;
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of set_instance_ttl_config. */
+export type SetInstanceTtlConfigOutput = null;
+
+/**
+ * Reads the persistent storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * # Returns
+ * The stored policy, in ledgers.
+ * # Errors
+ * ConfigNotFound if this policy has not been initialized.
+ */
+export type GetPersistentTtlConfigInput = Record<string, never>;
+
+/** Decoded return value of get_persistent_ttl_config. */
+export type GetPersistentTtlConfigOutput = TtlConfig;
+
+/**
+ * Stores the persistent storage policy without renewing TTL.
+ * # Arguments
+ * * `e` - Execution environment.
+ * * `config` - Target and minimum/maximum additions, in ledgers.
+ * * `operator` - Current configuration authority authorizing this
+ * invocation.
+ * # Errors
+ * InvalidConfig for reversed bounds; existing authority and authorization
+ * errors propagate.
+ */
+export type SetPersistentTtlConfigInput = {
+  config: TtlConfigArgs;
+  operator: SorobanType.Input.Address;
+};
+
+/** Decoded return value of set_persistent_ttl_config. */
+export type SetPersistentTtlConfigOutput = null;
 
 /** Callable ABI methods available through read and invoke; excludes __constructor. */
 export type DeployerMethodMap = {
@@ -220,6 +298,22 @@ export type DeployerMethodMap = {
   get_predicted_address: {
     input: GetPredictedAddressInput;
     output: GetPredictedAddressOutput;
+  };
+  get_instance_ttl_config: {
+    input: GetInstanceTtlConfigInput;
+    output: GetInstanceTtlConfigOutput;
+  };
+  set_instance_ttl_config: {
+    input: SetInstanceTtlConfigInput;
+    output: SetInstanceTtlConfigOutput;
+  };
+  get_persistent_ttl_config: {
+    input: GetPersistentTtlConfigInput;
+    output: GetPersistentTtlConfigOutput;
+  };
+  set_persistent_ttl_config: {
+    input: SetPersistentTtlConfigInput;
+    output: SetPersistentTtlConfigOutput;
   };
 };
 
@@ -270,20 +364,35 @@ export type DeployerMethod<Method extends keyof DeployerMethodMap> = {
 };
 
 // -----------------------------------------------------------------------------
-// Events
+// Contract types
 // -----------------------------------------------------------------------------
 
-/** Fields emitted by NftLinked. */
-export type NftLinked = {
-  operator: SorobanType.Address;
-  nft: SorobanType.Address;
-};
+/**
+ * Target remaining lifetime and per-call addition bounds, all measured in
+ * ledgers.
+ */
+export type TtlConfig = SorobanType.Custom<{
+  kind: "struct";
+  fields: {
+    max_extension: SorobanType.U32;
+    min_extension: SorobanType.U32;
+    target: SorobanType.U32;
+  };
+}>;
 
-/** Indexed fields accepted by the NftLinked event filters. */
-export type NftLinkedTopics = {
-  operator: SorobanType.Input.Address;
-  nft: SorobanType.Input.Address;
-};
+/** Raw or validated values accepted by the TtlConfig factory. */
+export type TtlConfigArgs = SorobanType.Input.Custom<TtlConfig>;
+
+/** Validate, encode and decode TtlConfig using its contract declaration. */
+export const TtlConfig: SorobanType.Factory<TtlConfig> = SorobanType
+  .Custom.fromSpec<TtlConfig>(
+    () => DeployerSpec,
+    "TtlConfig",
+  );
+
+// -----------------------------------------------------------------------------
+// Events
+// -----------------------------------------------------------------------------
 
 /** Fields emitted by ContractDeployed. */
 export type ContractDeployed = {
@@ -300,10 +409,6 @@ export type ContractDeployedTopics = {
 
 /** Event definitions bound to this client, with typed decoding and filters. */
 export type DeployerEvents = ContractEventRegistry & {
-  readonly NftLinked: ContractEventDefinition<
-    NftLinked,
-    NftLinkedTopics
-  >;
   readonly ContractDeployed: ContractEventDefinition<
     ContractDeployed,
     ContractDeployedTopics

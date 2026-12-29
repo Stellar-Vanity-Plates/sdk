@@ -196,31 +196,6 @@ export class Treasury extends Contract {
   };
 
   /**
-   * Deposits a cash fee idle in DeFindex and issues VNTY rewards.
-   *
-   * # Arguments
-   * * `e` - Contract execution environment.
-   * * `payer` - Authorized payer.
-   * * `amount` - Positive fee in USDC base units.
-   *
-   * # Returns
-   * The actual retained value, dfTokens received, and VNTY issued.
-   *
-   * # Errors
-   * Fails while paused, on unavailable net NAV, invalid deposit output, zero
-   * share mint, transfer, or authorization failure.
-   */
-  readonly collectFee: TreasuryMethod<"collect_fee"> = {
-    read: (methodArgs) =>
-      this.read({ method: ContractMethods.CollectFee, methodArgs }),
-    invoke: (args) =>
-      this.invoke({
-        ...args,
-        method: ContractMethods.CollectFee,
-      }),
-  };
-
-  /**
    * Values only Treasury's dfToken position, including idle USDC inside
    * DeFindex.
    *
@@ -366,6 +341,28 @@ export class Treasury extends Contract {
   };
 
   /**
+   * Reads the permanently linked Marketplace, including while disabled.
+   *
+   * # Arguments
+   * * `e` - Contract execution environment.
+   *
+   * # Returns
+   * The linked Marketplace, or `None` before its first binding.
+   *
+   * # Errors
+   * Storage and TTL renewal errors propagate.
+   */
+  readonly getMarketplace: TreasuryMethod<"get_marketplace"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.GetMarketplace, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.GetMarketplace,
+      }),
+  };
+
+  /**
    * Refreshes reports for the configured DeFindex vault.
    *
    * # Arguments
@@ -434,6 +431,87 @@ export class Treasury extends Contract {
       this.invoke({
         ...args,
         method: ContractMethods.SetBeneficiary,
+      }),
+  };
+
+  /**
+   * Links and enables the only Marketplace allowed to redeem backing
+   * immediately.
+   *
+   * # Arguments
+   * * `e` - Contract execution environment.
+   * * `marketplace` - Compatible deployed Marketplace, fixed after this call.
+   * * `operator` - RBAC Admin authorizing the initial link.
+   *
+   * # Errors
+   * Rejects missing Admin authorization, an existing link or incompatible
+   * configuration.
+   */
+  readonly setMarketplace: TreasuryMethod<"set_marketplace"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.SetMarketplace, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.SetMarketplace,
+      }),
+  };
+
+  /**
+   * Deposits a cash fee idle in DeFindex and issues VNTY rewards.
+   *
+   * # Arguments
+   * * `e` - Contract execution environment.
+   * * `payer` - Authorized payer.
+   * * `amount` - Positive fee in USDC base units.
+   *
+   * # Returns
+   * The actual retained value, dfTokens received, and VNTY issued.
+   *
+   * # Errors
+   * Fails while paused, on unavailable net NAV, invalid deposit output, zero
+   * share mint, transfer, or authorization failure.
+   */
+  readonly collectFeeCash: TreasuryMethod<"collect_fee_cash"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.CollectFeeCash, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.CollectFeeCash,
+      }),
+  };
+
+  /**
+   * Collects a protocol fee entirely in VNTY and redistributes the configured
+   * shares.
+   *
+   * # Arguments
+   * * `e` - Execution environment.
+   * * `payer` - Authorizes the fee and the fixed maximum transfer; receives
+   * cashback and change.
+   * * `amount` - Expected complete fee in settlement-asset atomic units.
+   * * `max_shares` - Fixed maximum VNTY funding, transferred before
+   * settlement.
+   * * `deadline` - Exclusive execution deadline in Unix seconds.
+   *
+   * # Returns
+   * Gross shares paid, beneficiary/cashback transfers, appreciation burn and
+   * unused change.
+   *
+   * # Errors
+   * Rejects pause, expiry, invalid amounts, insufficient share caps,
+   * unavailable valuation,
+   * exhausted supply, invalid share transfers, and missing authorization.
+   * Never collects cash.
+   */
+  readonly collectFeeVnty: TreasuryMethod<"collect_fee_vnty"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.CollectFeeVnty, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.CollectFeeVnty,
       }),
   };
 
@@ -641,7 +719,8 @@ export class Treasury extends Contract {
    * * `fee_credit` - Positive fee-asset credit to purchase with VNTY.
    *
    * # Returns
-   * Minimum VNTY in atomic units, rounded upward.
+   * Minimum gross VNTY payment in atomic units, rounded upward before
+   * redistribution.
    *
    * # Errors
    * Rejects invalid credit, unavailable NAV, overflow, or a burn exhausting
@@ -738,6 +817,30 @@ export class Treasury extends Contract {
   };
 
   /**
+   * Quotes the current fee-asset value of a VNTY budget, rounded down.
+   *
+   * # Arguments
+   * * `e` - Execution environment.
+   * * `shares` - Nonnegative VNTY amount in atomic units.
+   *
+   * # Returns
+   * Fee-asset atomic units at current guarded NAV; zero for zero shares.
+   *
+   * # Errors
+   * Rejects negative shares, shares exceeding supply, unavailable NAV, or
+   * overflow.
+   */
+  readonly getShareValueQuote: TreasuryMethod<"get_share_value_quote"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.GetShareValueQuote, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.GetShareValueQuote,
+      }),
+  };
+
+  /**
    * Releases locked DeFindex fees for one configured strategy.
    *
    * # Arguments
@@ -801,7 +904,7 @@ export class Treasury extends Contract {
    * exclusive Unix deadline.
    *
    * # Returns
-   * Actual shares burned, exact fee credit, cash collected, and reward
+   * Gross VNTY paid, redistributed shares, appreciation burn, cash and reward
    * accounting.
    *
    * # Errors
@@ -823,60 +926,147 @@ export class Treasury extends Contract {
   };
 
   /**
-   * Moves all Treasury backing into an empty replacement vault while paused.
+   * Settles a complete sale through the configured Marketplace only.
    *
    * # Arguments
    * * `e` - Contract execution environment.
-   * * `new_vault` - Empty single-USDC vault managed by this Treasury.
-   * * `allocations` - Complete target strategy set and buy-only weights.
-   * * `min_usdc` - Minimum measured USDC received from the old position.
-   * * `min_new_shares` - Minimum new dfTokens after deposit and initialization
-   * rounding.
-   * * `operator` - Current RBAC Treasurer authorizing the one-time backing
-   * movement.
+   * * `marketplace` - Configured contract authorizing this invocation.
+   * * `buyer` - Authorized payer and cashback recipient.
+   * * `seller` - Listing owner receiving settlement assets.
+   * * `price` - Complete price including the signed protocol fee.
+   * * `payment` - Fixed funding caps, fee, proportional redemption floor and
+   * deadline.
    *
    * # Returns
-   * Actual old shares redeemed, USDC moved, and new shares received.
+   * Separate fee, backing redemption, seller payment and refund accounting.
    *
    * # Errors
-   * Requires pause, zero pending redemption liabilities, a valid empty managed
-   * target and allocations,
-   * sufficient measured output, and successful dependency execution. Failure
-   * is atomic.
+   * Rejects unauthorized markets/payers, pause, expiry, invalid amounts,
+   * spending
+   * caps, insufficient redemption value, unavailable liquidity or invalid
+   * asset movement.
    */
-  readonly migrateDefindexVault: TreasuryMethod<"migrate_defindex_vault"> = {
+  readonly settleMarketPurchase: TreasuryMethod<"settle_market_purchase"> = {
     read: (methodArgs) =>
-      this.read({ method: ContractMethods.MigrateDefindexVault, methodArgs }),
+      this.read({ method: ContractMethods.SettleMarketPurchase, methodArgs }),
     invoke: (args) =>
       this.invoke({
         ...args,
-        method: ContractMethods.MigrateDefindexVault,
+        method: ContractMethods.SettleMarketPurchase,
       }),
   };
 
   /**
-   * Burns VNTY toward a fee and deposits only its uncovered cash remainder.
+   * Collects fixed VNTY and cash caps, refunds change, and deposits only
+   * retained cash.
    *
    * # Arguments
    * * `e` - Contract execution environment.
    * * `payer` - Authorized payer.
    * * `amount` - Positive nominal USDC fee.
-   * * `fee_shares` - Nonnegative VNTY base units to burn.
+   * * `payment` - Signed VNTY and fee-asset caps, expected fee, and deadline.
    *
    * # Returns
    * The cash, burn, deposit, and reward accounting receipt.
    *
    * # Errors
-   * Rejects overpayment, unavailable guarded NAV even for share-only fees, or
-   * any error from collect_fee.
+   * Rejects expired or invalid budgets, changed fees, insufficient caps,
+   * unavailable NAV, final-share burns, transfer/refund failure, or missing
+   * authorization.
    */
-  readonly collectFeeWithShares: TreasuryMethod<"collect_fee_with_shares"> = {
+  readonly collectFeeWithBudget: TreasuryMethod<"collect_fee_with_budget"> = {
     read: (methodArgs) =>
-      this.read({ method: ContractMethods.CollectFeeWithShares, methodArgs }),
+      this.read({ method: ContractMethods.CollectFeeWithBudget, methodArgs }),
     invoke: (args) =>
       this.invoke({
         ...args,
-        method: ContractMethods.CollectFeeWithShares,
+        method: ContractMethods.CollectFeeWithBudget,
+      }),
+  };
+
+  /**
+   * Reads the instance storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * # Returns
+   * The stored policy, in ledgers.
+   * # Errors
+   * ConfigNotFound if this policy has not been initialized.
+   */
+  readonly getInstanceTtlConfig: TreasuryMethod<"get_instance_ttl_config"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.GetInstanceTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.GetInstanceTtlConfig,
+      }),
+  };
+
+  /**
+   * Reads whether the linked Marketplace has immediate-redemption permission.
+   *
+   * # Arguments
+   * * `e` - Contract execution environment.
+   *
+   * # Returns
+   * The saved permission, defaulting to false when no permission was recorded.
+   * Treasury pause is an additional independent restriction on settlement.
+   *
+   * # Errors
+   * Storage and TTL renewal errors propagate.
+   */
+  readonly getMarketplaceEnabled: TreasuryMethod<"get_marketplace_enabled"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.GetMarketplaceEnabled, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.GetMarketplaceEnabled,
+      }),
+  };
+
+  /**
+   * Stores the instance storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * * `config` - Target and minimum/maximum additions, in ledgers.
+   * * `operator` - Current configuration authority authorizing this
+   * invocation.
+   * # Errors
+   * InvalidConfig for reversed bounds; existing authority and authorization
+   * errors propagate.
+   */
+  readonly setInstanceTtlConfig: TreasuryMethod<"set_instance_ttl_config"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.SetInstanceTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.SetInstanceTtlConfig,
+      }),
+  };
+
+  /**
+   * Enables or disables immediate redemption without changing the Marketplace
+   * identity.
+   *
+   * # Arguments
+   * * `e` - Contract execution environment.
+   * * `enabled` - Whether the linked Marketplace may settle complete
+   * purchases.
+   * * `operator` - RBAC Admin authorizing the permission change.
+   *
+   * # Errors
+   * Rejects missing Admin authorization or an absent Marketplace link.
+   */
+  readonly setMarketplaceEnabled: TreasuryMethod<"set_marketplace_enabled"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.SetMarketplaceEnabled, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.SetMarketplaceEnabled,
       }),
   };
 
@@ -1024,6 +1214,29 @@ export class Treasury extends Contract {
   };
 
   /**
+   * Reads the persistent storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * # Returns
+   * The stored policy, in ledgers.
+   * # Errors
+   * ConfigNotFound if this policy has not been initialized.
+   */
+  readonly getPersistentTtlConfig: TreasuryMethod<"get_persistent_ttl_config"> =
+    {
+      read: (methodArgs) =>
+        this.read({
+          method: ContractMethods.GetPersistentTtlConfig,
+          methodArgs,
+        }),
+      invoke: (args) =>
+        this.invoke({
+          ...args,
+          method: ContractMethods.GetPersistentTtlConfig,
+        }),
+    };
+
+  /**
    * Removes one depositor from a configured DeFindex strategy.
    *
    * # Arguments
@@ -1082,6 +1295,59 @@ export class Treasury extends Contract {
           method: ContractMethods.SetDefindexFeeReceiver,
         }),
     };
+
+  /**
+   * Stores the persistent storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * * `config` - Target and minimum/maximum additions, in ledgers.
+   * * `operator` - Current configuration authority authorizing this
+   * invocation.
+   * # Errors
+   * InvalidConfig for reversed bounds; existing authority and authorization
+   * errors propagate.
+   */
+  readonly setPersistentTtlConfig: TreasuryMethod<"set_persistent_ttl_config"> =
+    {
+      read: (methodArgs) =>
+        this.read({
+          method: ContractMethods.SetPersistentTtlConfig,
+          methodArgs,
+        }),
+      invoke: (args) =>
+        this.invoke({
+          ...args,
+          method: ContractMethods.SetPersistentTtlConfig,
+        }),
+    };
+
+  /**
+   * Quotes the current cash value of a pro-rata backing redemption.
+   *
+   * # Arguments
+   * * `e` - Contract execution environment.
+   * * `shares` - Nonnegative VNTY amount, no greater than accounted supply.
+   *
+   * # Returns
+   * Fee-asset value before execution costs; this does not guarantee liquidity.
+   *
+   * # Errors
+   * Rejects invalid shares, accounting or unavailable valuation.
+   */
+  readonly getRedemptionValueQuote: TreasuryMethod<
+    "get_redemption_value_quote"
+  > = {
+    read: (methodArgs) =>
+      this.read({
+        method: ContractMethods.GetRedemptionValueQuote,
+        methodArgs,
+      }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.GetRedemptionValueQuote,
+      }),
+  };
 
   /**
    * Removes one depositor Wasm hash from a configured DeFindex strategy.

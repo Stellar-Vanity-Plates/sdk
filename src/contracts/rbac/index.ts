@@ -114,12 +114,25 @@ export class Rbac extends Contract {
   };
 
   /**
-   * Accepts an active administrator proposal for the proposed address.
+   * Accepts the proposal, transferring Admin and the outgoing administrator's
+   * other roles.
+   *
+   * At acceptance, each of Treasurer, Rebalancer and Upgrader is also assigned
+   * to `operator` if its current holder is the outgoing administrator. Roles
+   * assigned to other addresses remain unchanged. This is an intentional
+   * handover of all RBAC authority held by the outgoing administrator, not
+   * just Admin.
+   * Assignments are evaluated at acceptance, not when the proposal was
+   * created.
+   *
+   * The role changes and removal of the pending proposal happen atomically.
+   * Emits `RoleChanged` for Admin and each operational role transferred.
    *
    * # Arguments
    *
    * * `e` - Contract execution environment.
-   * * `operator` - Proposed administrator accepting the role.
+   * * `operator` - Proposed administrator authorizing acceptance of Admin and
+   * any roles transferred with it.
    *
    * # Errors
    *
@@ -222,6 +235,9 @@ export class Rbac extends Contract {
   /**
    * Proposes an address as the next administrator.
    *
+   * No roles change until acceptance. See `accept_admin` for the automatic
+   * transfer of operational roles held by the outgoing administrator.
+   *
    * # Arguments
    *
    * * `e` - Contract execution environment.
@@ -297,6 +313,86 @@ export class Rbac extends Contract {
       this.invoke({
         ...args,
         method: ContractMethods.SetRebalancer,
+      }),
+  };
+
+  /**
+   * Reads the instance storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * # Returns
+   * The stored policy, in ledgers.
+   * # Errors
+   * ConfigNotFound if this policy has not been initialized.
+   */
+  readonly getInstanceTtlConfig: RbacMethod<"get_instance_ttl_config"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.GetInstanceTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.GetInstanceTtlConfig,
+      }),
+  };
+
+  /**
+   * Stores the instance storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * * `config` - Target and minimum/maximum additions, in ledgers.
+   * * `operator` - Current configuration authority authorizing this
+   * invocation.
+   * # Errors
+   * InvalidConfig for reversed bounds; existing authority and authorization
+   * errors propagate.
+   */
+  readonly setInstanceTtlConfig: RbacMethod<"set_instance_ttl_config"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.SetInstanceTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.SetInstanceTtlConfig,
+      }),
+  };
+
+  /**
+   * Reads the persistent storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * # Returns
+   * The stored policy, in ledgers.
+   * # Errors
+   * ConfigNotFound if this policy has not been initialized.
+   */
+  readonly getPersistentTtlConfig: RbacMethod<"get_persistent_ttl_config"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.GetPersistentTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.GetPersistentTtlConfig,
+      }),
+  };
+
+  /**
+   * Stores the persistent storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * * `config` - Target and minimum/maximum additions, in ledgers.
+   * * `operator` - Current configuration authority authorizing this
+   * invocation.
+   * # Errors
+   * InvalidConfig for reversed bounds; existing authority and authorization
+   * errors propagate.
+   */
+  readonly setPersistentTtlConfig: RbacMethod<"set_persistent_ttl_config"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.SetPersistentTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.SetPersistentTtlConfig,
       }),
   };
 

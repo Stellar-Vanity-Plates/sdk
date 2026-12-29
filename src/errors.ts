@@ -65,6 +65,12 @@ export enum VanityErrorCode {
   INVALID_FARM_PARTITION = "VNTY_032",
   /** Token IDs must be unsigned 256-bit integers. */
   INVALID_TOKEN_ID = "VNTY_033",
+  /** Invalid atomic payment amount, quote, or exclusive deadline. */
+  INVALID_VNTY_PAYMENT_BUDGET = "VNTY_034",
+  /** VNTY value tolerance must be integer basis points from 0 through 10000. */
+  INVALID_VNTY_VALUE_TOLERANCE = "VNTY_035",
+  /** Invalid whole-purchase fee or redemption quote. */
+  INVALID_VNTY_PURCHASE_BUDGET = "VNTY_036",
 }
 
 /** Diagnostic metadata; validation inputs, seeds and salts are never captured. */
@@ -542,8 +548,56 @@ export class InvalidTokenIdError
     );
   }
 }
+/** Invalid VNTY payment budget. */
+export class InvalidVntyPaymentBudgetError
+  extends VanityError<VanityErrorCode.INVALID_VNTY_PAYMENT_BUDGET> {
+  /** Creates the typed failure without retaining payment inputs. */
+  constructor() {
+    super(
+      VanityErrorCode.INVALID_VNTY_PAYMENT_BUDGET,
+      "contracts/payment-budget",
+      "Invalid VNTY payment budget.",
+      "Use positive fee units, nonnegative VNTY and quote units within i128, and a positive u64 deadline. The VNTY budget and its quoted value must both be zero or both positive.",
+    );
+  }
+}
+
+/** Invalid VNTY value tolerance. */
+export class InvalidVntyValueToleranceError
+  extends VanityError<VanityErrorCode.INVALID_VNTY_VALUE_TOLERANCE> {
+  /** Creates the typed failure without retaining payment inputs. */
+  constructor() {
+    super(
+      VanityErrorCode.INVALID_VNTY_VALUE_TOLERANCE,
+      "contracts/payment-budget",
+      "Invalid VNTY value tolerance.",
+      "Use integer basis points from 0 through 10000, or below 10000 for a pure-VNTY fee cap; 100 basis points allows a 1% value decline.",
+    );
+  }
+}
+
+/** Invalid full-price Marketplace payment intent or quote. */
+export class InvalidVntyPurchaseBudgetError
+  extends VanityError<VanityErrorCode.INVALID_VNTY_PURCHASE_BUDGET> {
+  /** Creates the failure without retaining payment inputs. */
+  constructor() {
+    super(
+      VanityErrorCode.INVALID_VNTY_PURCHASE_BUDGET,
+      "contracts/purchase-budget",
+      "Invalid VNTY purchase budget.",
+      "Use a fee from zero through the listing price, nonnegative i128 quotes, and zero quotes for zero VNTY funding.",
+    );
+  }
+}
+
 /** Complete, immutable code-to-constructor registry for SDK-owned errors. */
 export const VANITY_ERRORS: {
+  readonly [VanityErrorCode.INVALID_VNTY_PURCHASE_BUDGET]:
+    typeof InvalidVntyPurchaseBudgetError;
+  readonly [VanityErrorCode.INVALID_VNTY_VALUE_TOLERANCE]:
+    typeof InvalidVntyValueToleranceError;
+  readonly [VanityErrorCode.INVALID_VNTY_PAYMENT_BUDGET]:
+    typeof InvalidVntyPaymentBudgetError;
   readonly [VanityErrorCode.INVALID_TOKEN_ID]: typeof InvalidTokenIdError;
   readonly [VanityErrorCode.INVALID_FARM_PARTITION]:
     typeof InvalidFarmPartitionError;
@@ -597,6 +651,11 @@ export const VANITY_ERRORS: {
   readonly [VanityErrorCode.RPC_NETWORK_DISCOVERY_FAILED]:
     typeof RpcNetworkDiscoveryError;
 } = Object.freeze({
+  [VanityErrorCode.INVALID_VNTY_PURCHASE_BUDGET]:
+    InvalidVntyPurchaseBudgetError,
+  [VanityErrorCode.INVALID_VNTY_VALUE_TOLERANCE]:
+    InvalidVntyValueToleranceError,
+  [VanityErrorCode.INVALID_VNTY_PAYMENT_BUDGET]: InvalidVntyPaymentBudgetError,
   [VanityErrorCode.INVALID_TOKEN_ID]: InvalidTokenIdError,
   [VanityErrorCode.INVALID_FARM_PARTITION]: InvalidFarmPartitionError,
   [VanityErrorCode.MISSING_NFT_COLLECTION]: MissingNftCollectionError,

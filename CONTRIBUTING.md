@@ -49,7 +49,7 @@ integration tests `*.integration.test.ts`, and public Testnet tests
 resources. Keep Deno sanitizers enabled for unit and HTTP integration tests; the
 Chromium process boundary uses the existing explicit browser-suite settings.
 
-Unit tests exercise all 111 generated contract methods through real Colibri
+Unit tests exercise all 140 generated contract methods through real Colibri
 encoding/decoding with intercepted read/invoke pipelines, including transaction
 configuration and receipts. They also cover validation, farming, account/NFT
 lookup, React effects, web-element lifecycle and PNG failures/cleanup. React
@@ -146,16 +146,17 @@ publication, `deno task check:consumers:published` runs the same checks against
 aliases available as a fallback. Neither command claims npm packaging or a Node
 runtime matrix. Colibri binding files and canonical styles must still reproduce
 in CI. `generate` calls the pinned published `@colibri/contract-bindings`
-renderer using the Spec embedded in each `src/contracts/<name>/constants.ts`. It
+renderer from each `tests/fixtures/contract-specs/<name>.json` snapshot. It
 writes only that contract's `index.ts`, `constants.ts` and `types.ts`,
 preserving handwritten files beside them. It omits the redundant `colibri.ts`
 file and convenience reexport blocks; contract implementations continue
-importing directly from `@colibri/core`. Local aliases, a type-only Deployer
-import and Deno formatting are adapted. `check:generated` performs read-only
-byte comparisons and rejects the old layout or repeated Colibri modules. Do not
-hand-edit binding output or maintain another ABI-to-TypeScript mapper.
-Regeneration uses the embedded specs without fetching contract updates from the
-network. The generator stays outside runtime imports.
+importing directly from `@colibri/core`. Local aliases and Deno formatting are
+adapted. All five clients need the runtime SorobanType import for their
+generated type factories. `check:generated` performs read-only byte comparisons
+and rejects the old layout or repeated Colibri modules. Do not hand-edit binding
+output or maintain another ABI-to-TypeScript mapper. Regeneration uses the
+embedded specs without fetching contract updates from the network. The generator
+stays outside runtime imports.
 
 `src/colibri.ts` is the sole SDK-wide convenience module, exported through
 `@vanity-plates/sdk/colibri`. Keep it a named reexport of relevant public
@@ -268,8 +269,8 @@ publication. Pull requests, feature branches and manual dispatch only run
 checks. To release:
 
 1. Set `version` in `deno.json` to the intended unpublished version and review
-   the public API and release changes. The next candidate is `0.4.0`; include
-   the intentional pre-1.0 trait remapping and database migration notes.
+   the public API and release changes. Document any protocol changes and
+   migration steps for consumers in the README.
 2. Run `deno task check:publish` locally and merge the reviewed change to `main`
    after CI passes. JSR must link `@vanity-plates/sdk` to this GitHub
    repository.
@@ -306,7 +307,7 @@ Address-based `Plate` rendering must reuse `usePlate`, which owns neither
 transport nor a handwritten cache. Test synchronous cache hits, in-flight
 deduplication, explicit-data precedence, network/collection isolation,
 refresh/failure behavior and per-request SSR. New examples must install CSS
-once. Public contract snapshots live in
+once. Contract ABI snapshots live in
 `tests/fixtures/contract-specs/<name>.json`, with dated provenance in
 `tests/fixtures/protocol-specs.json`. Regeneration reads these snapshots without
 fetching a moving deployment or importing the old generated bindings as its own

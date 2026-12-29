@@ -1,4 +1,6 @@
 import { assertEquals } from "@std/assert";
+import { describe, it } from "@std/testing/bdd";
+import { scValToNative } from "@stellar/stellar-sdk";
 import {
   DeployerSpec,
   MarketplaceSpec,
@@ -9,7 +11,7 @@ import {
 import provenance from "@tests/fixtures/protocol-specs.json" with {
   type: "json",
 };
-Deno.test("all generated bindings reproduce their dated public ABI snapshots", async () => {
+Deno.test("all generated bindings reproduce their recorded ABI snapshots", async () => {
   const specs = {
     nft: NftSpec,
     deployer: DeployerSpec,
@@ -39,5 +41,37 @@ Deno.test("all generated bindings reproduce their dated public ABI snapshots", a
       ),
       item.methods,
     );
+  }
+});
+
+describe("storage policy encoding", () => {
+  const operator = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+  for (
+    const [name, spec] of Object.entries({
+      rbac: RbacSpec,
+      deployer: DeployerSpec,
+      nft: NftSpec,
+      marketplace: MarketplaceSpec,
+      treasury: TreasurySpec,
+    })
+  ) {
+    for (const kind of ["instance", "persistent"]) {
+      it(`${name} preserves distinct ${kind} bounds and the operator`, () => {
+        const config = {
+          target: kind === "instance" ? 100_003 : 40_007,
+          min_extension: 101,
+          max_extension: 307,
+        };
+        const method = `${kind}_ttl_config`;
+        const args = spec.funcArgsToScVals(`set_${method}`, {
+          config,
+          operator,
+        });
+        assertEquals(args.length, 2);
+        assertEquals(scValToNative(args[1]), operator);
+        assertEquals(spec.funcArgsToScVals(`get_${method}`, {}), []);
+        assertEquals(spec.funcResToNative(`get_${method}`, args[0]), config);
+      });
+    }
   }
 });

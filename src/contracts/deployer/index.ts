@@ -99,6 +99,9 @@ export class Deployer extends Contract {
    * Links the single NFT contract whose claims may be redeemed through this
    * deployer.
    *
+   * This one-time configuration emits no event. Query `get_nft` to read the
+   * link.
+   *
    * # Arguments
    *
    * * `e` - Contract execution environment.
@@ -204,6 +207,94 @@ export class Deployer extends Contract {
         method: ContractMethods.GetPredictedAddress,
       }),
   };
+
+  /**
+   * Reads the instance storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * # Returns
+   * The stored policy, in ledgers.
+   * # Errors
+   * ConfigNotFound if this policy has not been initialized.
+   */
+  readonly getInstanceTtlConfig: DeployerMethod<"get_instance_ttl_config"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.GetInstanceTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.GetInstanceTtlConfig,
+      }),
+  };
+
+  /**
+   * Stores the instance storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * * `config` - Target and minimum/maximum additions, in ledgers.
+   * * `operator` - Current configuration authority authorizing this
+   * invocation.
+   * # Errors
+   * InvalidConfig for reversed bounds; existing authority and authorization
+   * errors propagate.
+   */
+  readonly setInstanceTtlConfig: DeployerMethod<"set_instance_ttl_config"> = {
+    read: (methodArgs) =>
+      this.read({ method: ContractMethods.SetInstanceTtlConfig, methodArgs }),
+    invoke: (args) =>
+      this.invoke({
+        ...args,
+        method: ContractMethods.SetInstanceTtlConfig,
+      }),
+  };
+
+  /**
+   * Reads the persistent storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * # Returns
+   * The stored policy, in ledgers.
+   * # Errors
+   * ConfigNotFound if this policy has not been initialized.
+   */
+  readonly getPersistentTtlConfig: DeployerMethod<"get_persistent_ttl_config"> =
+    {
+      read: (methodArgs) =>
+        this.read({
+          method: ContractMethods.GetPersistentTtlConfig,
+          methodArgs,
+        }),
+      invoke: (args) =>
+        this.invoke({
+          ...args,
+          method: ContractMethods.GetPersistentTtlConfig,
+        }),
+    };
+
+  /**
+   * Stores the persistent storage policy without renewing TTL.
+   * # Arguments
+   * * `e` - Execution environment.
+   * * `config` - Target and minimum/maximum additions, in ledgers.
+   * * `operator` - Current configuration authority authorizing this
+   * invocation.
+   * # Errors
+   * InvalidConfig for reversed bounds; existing authority and authorization
+   * errors propagate.
+   */
+  readonly setPersistentTtlConfig: DeployerMethod<"set_persistent_ttl_config"> =
+    {
+      read: (methodArgs) =>
+        this.read({
+          method: ContractMethods.SetPersistentTtlConfig,
+          methodArgs,
+        }),
+      invoke: (args) =>
+        this.invoke({
+          ...args,
+          method: ContractMethods.SetPersistentTtlConfig,
+        }),
+    };
 
   /** Install a fresh spec and the prepared error map alongside existing plugins. */
   constructor({ errors = DeployerErrors, ...args }: DeployerConstructorArgs) {
