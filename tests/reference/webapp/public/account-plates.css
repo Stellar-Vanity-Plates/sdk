@@ -456,11 +456,11 @@
 }
 
 .account-plate[data-account-rarity="registered"],
-:is(.contract-plate, .rarity-chip)[data-shared-rarity="registered"] {
+:is(.plate-stage .contract-plate, .rarity-chip)[data-shared-rarity="registered"] {
   border-color: #899e9a;
 }
 .account-plate[data-account-rarity="foil"],
-:is(.contract-plate, .rarity-chip)[data-shared-rarity="foil"],
+:is(.plate-stage .contract-plate, .rarity-chip)[data-shared-rarity="foil"],
 .plate-insignia[data-insignia-rarity="foil"] {
   --account-foil: linear-gradient(
     120deg,
@@ -474,7 +474,7 @@
   border-color: #b0bbc6;
 }
 .account-plate[data-account-rarity="aurora"],
-:is(.contract-plate, .rarity-chip)[data-shared-rarity="aurora"],
+:is(.plate-stage .contract-plate, .rarity-chip)[data-shared-rarity="aurora"],
 .plate-insignia[data-insignia-rarity="aurora"] {
   --account-foil: linear-gradient(
     125deg,
@@ -488,7 +488,7 @@
   border-color: #b5a8ca;
 }
 .account-plate[data-account-rarity="pole"],
-:is(.contract-plate, .rarity-chip)[data-shared-rarity="pole"],
+:is(.plate-stage .contract-plate, .rarity-chip)[data-shared-rarity="pole"],
 .plate-insignia[data-insignia-rarity="pole"] {
   --account-foil: linear-gradient(
     115deg,
@@ -519,27 +519,29 @@
   mask-repeat: no-repeat;
   pointer-events: none;
 }
-.account-plate:is(
-  [data-account-rarity="foil"],
-  [data-account-rarity="aurora"],
-  [data-account-rarity="pole"]
-)
-  .account-plate-word,
-:is(.contract-plate, .rarity-chip):is(
-  [data-shared-rarity="foil"],
-  [data-shared-rarity="aurora"],
-  [data-shared-rarity="pole"]
-)
-  .plate-rarity-word {
-  padding-inline: 0.25em;
-  margin-inline: -0.25em;
-  background-image: var(--account-foil);
-  background-size: 200% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  text-shadow: none;
-  filter: brightness(0.58) drop-shadow(0 1px 0 #ffffffc0);
+@media not (forced-colors: active) {
+  .account-plate:is(
+    [data-account-rarity="foil"],
+    [data-account-rarity="aurora"],
+    [data-account-rarity="pole"]
+  )
+    .account-plate-word,
+  :is(.plate-stage .contract-plate, .rarity-chip):is(
+    [data-shared-rarity="foil"],
+    [data-shared-rarity="aurora"],
+    [data-shared-rarity="pole"]
+  )
+    .plate-rarity-word {
+    padding-inline: 0.25em;
+    margin-inline: -0.25em;
+    background-image: var(--account-foil);
+    background-size: 200% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    text-shadow: none;
+    filter: brightness(0.58) drop-shadow(0 1px 0 #ffffffc0);
+  }
 }
 .account-plate-lustre {
   position: absolute;
@@ -704,7 +706,7 @@
   content: none;
 }
 
-.contract-plate:is(
+.plate-stage .contract-plate[data-lettering]:is(
   [data-plate-insignia="badge"],
   [data-plate-insignia="sideband"]
 ) {
@@ -712,7 +714,7 @@
   padding-right: 4%;
 }
 
-.contract-plate:is(
+.plate-stage .contract-plate[data-lettering]:is(
   [data-plate-insignia="badge"],
   [data-plate-insignia="sideband"]
 )
@@ -720,7 +722,7 @@
   font-size: 1.6cqw;
 }
 
-.contract-plate:is(
+.plate-stage .contract-plate[data-lettering]:is(
   [data-plate-insignia="badge"],
   [data-plate-insignia="sideband"]
 )
@@ -729,7 +731,7 @@
   letter-spacing: 0;
 }
 
-.contract-plate:is(
+.plate-stage .contract-plate[data-lettering]:is(
   [data-plate-insignia="badge"],
   [data-plate-insignia="sideband"]
 )

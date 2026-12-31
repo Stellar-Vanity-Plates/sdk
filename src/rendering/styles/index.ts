@@ -13,10 +13,11 @@ export const plateCss: string = webFonts + plateStyles;
 /** Optional compact, inline and picker layout rules. Artwork traits remain address-derived. */
 export const plateVariantCss: string = `
 .vnty-plate-root[data-inline="true"]{display:inline-block;width:10em;vertical-align:middle}
-.vnty-plate-root[data-inline="true"] .account-plate-container,.vnty-plate-root[data-inline="true"] .plate-stage{display:block}
+.vnty-plate-root[data-inline="true"] :is(.account-plate-container,.account-plate,.plate-stage){display:block}
 .vnty-plate-root[data-variant="compact"] .plate-screw,.vnty-plate-root[data-variant="picker"] .plate-screw{width:5px;height:5px}
 .vnty-plate-root[data-variant="picker"] .contract-plate>small,.vnty-plate-root[data-variant="picker"] .account-plate-label{visibility:hidden}
-.vnty-plate-root[data-variant="picker"] .contract-plate>code,.vnty-plate-root[data-variant="picker"] .account-plate-address{font-size:8px}
+.vnty-plate-root[data-variant="picker"] .contract-plate>code{font-size:min(8px,2.4cqw)}
+.vnty-plate-root[data-variant="picker"] .account-plate-address{font-size:min(8px,2cqw)}
 `;
 
 /** One shared stylesheet for display, compact, picker and inline plates, with embedded fonts. */

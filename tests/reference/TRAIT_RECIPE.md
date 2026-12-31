@@ -20,3 +20,19 @@ The SDK source has its own implementation and tests require exact pixel parity
 across 160 combinations plus edge cases. Regenerated SVG expectations contain
 all 195 cases. Future edits to this reference require an intentional design
 change, documented inputs, updated provenance and complete parity validation.
+
+## December 31, 2026 · Rendering correction in SDK 0.6.1
+
+The captured theme's base contract rules took precedence over the shared rarity
+and insignia rules. The reference now scopes those existing selectors to the
+contract stage so the original rim palette, metallic text, badge and sideband
+spacing take effect. The historical capture hashes are unchanged. Only the
+revised `public/account-plates.css` hash changes. Trait derivation, addresses,
+lettering choices, colors and the svp-1 recipe are unchanged.
+
+The SDK separately sizes inline G faces as blocks and caps picker address text
+relative to its container. Browser tests check computed colors, text clipping,
+alignment and geometry independently of the reference images.
+
+The reference SVG wrapper preserves the CSS specificity of the original HTML and
+body elements so it exercises the same cascade as the HTML page.
