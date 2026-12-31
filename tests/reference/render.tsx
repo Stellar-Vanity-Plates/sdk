@@ -66,12 +66,15 @@ export function referencePage(
 // Original app components and full styles transported through SVG independently
 // of the SDK renderer. Match the transport as well as the browser: Canvas and DOM
 // rasterization can differ by one antialiasing unit even for identical artwork.
+// Preserve the specificity of html/body and :root inside foreignObject.
+// A plain extra class would let base theme rules beat the rarity selectors
+// in the reference SVG even when the same reference HTML renders correctly.
 const svgStyles = postcss.parse(css);
 svgStyles.walkRules((rule) => {
   rule.selector = rule.selector.replaceAll(
     /(^|[\s>+~,])(html|body)(?=[\s.#[:>+~,]|$)/g,
-    (_match, lead, tag) => `${lead}div.reference-${tag}`,
-  ).replaceAll(":root", "div.reference-html");
+    (_match, lead, tag) => `${lead}div:where(.reference-${tag})`,
+  ).replaceAll(":root", ":where(div).reference-html");
 });
 export function referenceSvg(input: PlateInput, width: number): string {
   const innerWidth = width - 64;

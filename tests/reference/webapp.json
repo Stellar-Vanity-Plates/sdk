@@ -29,7 +29,7 @@
       "src/domain/account-plate-rarity.ts": "beabb8c49fe873bb21ffb7f088cfbab0f95adeea54370482e742d9afe215c7a9",
       "src/domain/contract-plate-traits.ts": "3b441d0b148dba0f6475ad51072ad8ba5040108b3fa6192a50d5f1032549bec8",
       "src/browser/contract-plates/plate-finishes.ts": "fde4a16d7284c88cda0a2fdf1248128286164f095000644b9c83e7fd8d8ea17c",
-      "public/account-plates.css": "28555618e834e7c5ea027a44ce54e874e96781c01db7b1d2bab82ae16d9e1555"
+      "public/account-plates.css": "ebe4bd971c4cef2eeb4a47220f3e13aee259d2b62bfc89e1e0902a46ada5f1ba"
     }
   }
 }
