@@ -1062,6 +1062,21 @@ div.vnty-plate-root {
   top: 73%;
   border-top: 1px solid #c4b79140;
 }
+:where(.vnty-plate-root) .account-plate[data-account-finish="badge"] .account-plate-face {
+  padding-bottom: calc(10% + 2px);
+}
+
+:where(.vnty-plate-root) .plate-stage .contract-plate[data-plate-insignia="badge"] {
+  padding-bottom: 8%;
+}
+
+:where(.vnty-plate-root) .account-plate[data-account-finish="badge"] .account-plate-address,
+:where(.vnty-plate-root) .plate-stage .contract-plate[data-plate-insignia="badge"] > code {
+  position: absolute;
+  top: 78%;
+  width: auto;
+  margin-top: 0;
+}
 
 :where(.vnty-plate-root) .plate-insignia[data-insignia-finish="watermark"] .account-plate-identicon {
   right: 1%;

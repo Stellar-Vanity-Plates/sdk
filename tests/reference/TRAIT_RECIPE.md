@@ -36,3 +36,12 @@ alignment and geometry independently of the reference images.
 
 The reference SVG wrapper preserves the CSS specificity of the original HTML and
 body elements so it exercises the same cascade as the HTML page.
+
+## December 31, 2026 · Badge spacing in SDK 0.6.2
+
+The badge divider stays at 73 percent of the inner face. The address now has a
+row below it, independent of the word height. The extra clearance above the
+divider accounts for the rotated script on small account plates. This updates
+only the revised account stylesheet and leaves every trait and color unchanged.
+Browser checks measure the divider against both the word and the address in
+standard, full-length and picker presentations.

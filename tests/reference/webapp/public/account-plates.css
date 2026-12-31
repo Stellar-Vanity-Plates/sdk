@@ -322,6 +322,24 @@
   border-top: 1px solid #c4b79140;
 }
 
+/* A fixed divider needs a dedicated address row below it, even when the
+   word above changes height with the typeface or the number of letters. */
+.account-plate[data-account-finish="badge"] .account-plate-face {
+  padding-bottom: calc(10% + 2px);
+}
+
+.plate-stage .contract-plate[data-plate-insignia="badge"] {
+  padding-bottom: 8%;
+}
+
+.account-plate[data-account-finish="badge"] .account-plate-address,
+.plate-stage .contract-plate[data-plate-insignia="badge"] > code {
+  position: absolute;
+  top: 78%;
+  width: auto;
+  margin-top: 0;
+}
+
 .plate-insignia[data-insignia-finish="watermark"] .account-plate-identicon {
   right: 1%;
   top: -24%;
