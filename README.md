@@ -324,7 +324,7 @@ HTML/SVG/PNG exports remain self-contained. Use
 `renderPlateHtml(input, { includeStyles: false })` with host-provided CSS when
 network resolution is desired without repeated embedded assets.
 
-### Updating artwork to 0.6.1
+### Updating artwork to 0.6.2
 
 Regenerate your stylesheet from `plateSharedCss` and refresh any cached plate
 images. Keep theme and placeholder rules outside `.vnty-plate-root`. The SDK now

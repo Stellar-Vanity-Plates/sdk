@@ -20,10 +20,15 @@ Deno.test("all G and C finishes retain their rim, lettering and readable area", 
     const page = await browser.newPage({ reducedMotion: "reduce" });
     const matrix = svgFixtures.filter((item) => item.coverage === "traits");
     assertEquals(matrix.length, 160);
-    for (const picker of [false, true]) {
+    for (
+      const [picker, full] of [[false, false], [false, true], [
+        true,
+        false,
+      ]] as const
+    ) {
       const markup = matrix.map(({ input }) =>
         renderResolvedPlateHtml(
-          picker ? input : { ...input, suffixLength: 56 },
+          full ? { ...input, suffixLength: 56 } : input,
           { variant: picker ? "picker" : "display", inline: picker },
         )
       );
@@ -41,6 +46,15 @@ Deno.test("all G and C finishes retain their rim, lettering and readable area", 
           const address = face.querySelector("code,.account-plate-address")!;
           const frame = face.getBoundingClientRect();
           const style = getComputedStyle(word);
+          const badge = face.querySelector(
+            '.plate-insignia[data-insignia-finish="badge"]',
+          );
+          const divider = badge && getComputedStyle(badge, "::after");
+          const line = badge && divider
+            ? badge.getBoundingClientRect().top + parseFloat(divider.top)
+            : null;
+          const text = document.createRange();
+          text.selectNodeContents(address);
           function bounds(el: Element) {
             const range = document.createRange();
             range.selectNodeContents(el);
@@ -51,6 +65,11 @@ Deno.test("all G and C finishes retain their rim, lettering and readable area", 
             };
           }
           return {
+            clearDivider: line === null || (
+              word.getBoundingClientRect().bottom <= line &&
+              line + parseFloat(divider!.borderTopWidth) <=
+                text.getBoundingClientRect().top
+            ),
             width: frame.width,
             ratio: frame.width / frame.height,
             rim: getComputedStyle(face).borderTopColor,
@@ -66,10 +85,11 @@ Deno.test("all G and C finishes retain their rim, lettering and readable area", 
       assertEquals(rows.length, matrix.length);
       for (const [index, row] of rows.entries()) {
         const { id, expected } = matrix[index];
-        const label = `${id}, picker=${picker}`;
+        const label = `${id}, picker=${picker}, full=${full}`;
         assertEquals(row.width, picker ? 160 : 320, label);
         assert(Math.abs(row.ratio - 2.9) < 0.01, label);
         assertEquals(row.rim, rims[expected.rarity], label);
+        assert(row.clearDivider, label + " overlaps the badge divider");
         const metallic = ["foil", "aurora", "pole"].includes(expected.rarity);
         assertEquals(row.transparent, metallic, label);
         assertEquals(row.gradient, metallic, label);
